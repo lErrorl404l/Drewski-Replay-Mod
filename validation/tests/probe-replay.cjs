@@ -16,7 +16,7 @@ const {
     serverConfig, serverBasicConfig, fidDifference, pairRow, clockOf, driftOf, driftJudgement,
     fidTargets, targetDifference,
     headlessSlots, headlessArgv, following, sessionsRows,
-    LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE,    runtimePlan, checkoutRevision,
+    LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE, DISCONNECT_LINE, CONTROL_HANDLER,    runtimePlan, checkoutRevision,
     FRAME_CEILING_MS, CLOCK_SHARE, LOAD_ALLOWANCE, RUN_SLACK, DEFAULT_TIMEOUT
 } = require('../probe-replay.cjs');
 
@@ -914,37 +914,46 @@ function maxGapOf(record) {
     ok(!argv.includes('-server'), 'a headless client is not a server');
 }
 
-    // 19. The sessions verdict weighs each assertion from the server log alone.
+    // 19. The sessions verdict weighs the engine's own lines, never our handler's.
 {
-    const first = LEFT_LINE.exec('19:05:49 "Drewski Replay Mod dedicated replay: client 3 left, 1 viewer(s) remain"');
-    equal(first[2], '1', 'the leaving line states one viewer remains');
-    const last = LEFT_LINE.exec('19:07:49 "Drewski Replay Mod dedicated replay: client 3 left, no viewers remain, ending"');
-    equal(last[2], undefined, 'the ending line states no viewer count');
+    ok(DISCONNECT_LINE.test('21:49:14 Player headlessclient disconnected.'),
+        'the engine line for a session leaving is recognised');
+    ok(DISCONNECT_LINE.test('21:49:14 Player headlessclient (2) disconnected.'),
+        'the numbered form is recognised');
 
     const good = {
-        joins: ['HC1', 'HC2'],
-        firstLeave: 'client 3 left, 1 viewer(s) remain',
-        secondLeave: 'client 3 left, no viewers remain, ending',
-        endedEarly: false,
+        joins: ['id HC554316', 'id HC554317'],
+        firstLeave: '21:49:14 Player headlessclient disconnected.',
+        secondLeave: '21:52:01 Player headlessclient (2) disconnected.',
+        control: false,
+        endedEarly: null,
         survivorConnected: true,
         stepAdvanced: true,
-        survivorEvidence: 'HC2 stays connected, step 1000 ms to 9000 ms',
-        missionEnd: '19:07:49 Mission probe.Altis: END1'
+        survivorEvidence: 'no end and no second disconnect, step 1000 ms to 9000 ms',
+        missionEnd: '21:52:01 Mission probe.Altis: END1'
     };
     const rows = sessionsRows(good);
     equal(rows.map(row => row.check), ['join', 'first leave', 'no end', 'survivor', 'second leave', 'mission end'],
         'the verdict states six rows in order');
     equal(rows.filter(row => row.ok).length, 6, 'a healthy run passes every row');
     const flipped = (change) => sessionsRows(Object.assign({}, good, change)).filter(row => !row.ok).map(row => row.check);
-    equal(flipped({ joins: ['HC1'] }), ['join'], 'one client is not two sessions');
-    equal(flipped({ firstLeave: 'client 3 left, no viewers remain, ending' }), ['first leave', 'no end'],
-        'an ending on the first leave fails the leave row and the no-end row');
-    equal(flipped({ endedEarly: true }), ['no end'], 'a mission end while a viewer remains fails');
-    equal(flipped({ survivorConnected: false }), ['survivor'], 'a disconnect for the survivor fails');
+    equal(flipped({ joins: ['id 2'] }), ['join'], 'one session is not two');
+    equal(flipped({ firstLeave: 'nothing' }), ['first leave'], 'a leave the engine never stated fails');
+    equal(flipped({ endedEarly: '21:49:20 Mission probe.Altis: END1' }), ['no end'],
+        'an end while a session remains fails');
+    equal(flipped({ survivorConnected: false }), ['survivor'], 'a second disconnect fails the survivor row');
     equal(flipped({ stepAdvanced: false }), ['survivor'], 'a replay that stops fails');
-    equal(flipped({ secondLeave: 'client 9 left, 1 viewer(s) remain' }), ['second leave'],
-        'the last leave must state no viewers remain');
+    equal(flipped({ secondLeave: null }), ['second leave'], 'the second leave must be stated');
     equal(flipped({ missionEnd: 'nothing here' }), ['mission end'], 'a missing END1 fails');
+
+    // The control reproduces the old behaviour on the same mission: the pre-fix
+    // handler ends it while a session is still connected.
+    const control = sessionsRows(Object.assign({}, good, { control: true, endedEarly: '21:49:20 Mission probe.Altis: END1' }));
+    equal(control.map(row => row.check), ['join', 'first leave', 'control end'],
+        'the control states three rows and stops at the end it provoked');
+    equal(control.filter(row => row.ok).length, 3, 'a control that ends early passes');
+    equal(sessionsRows(Object.assign({}, good, { control: true, endedEarly: null })).filter(row => !row.ok).map(row => row.check),
+        ['control end'], 'a control that does not end fails');
 }
 
     // 20. A growing log is read forward once, so a matched line is not matched
