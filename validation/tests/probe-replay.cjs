@@ -14,6 +14,8 @@ const {
     parseLines, parseText, judge, maxGap, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, portOf,
     serverConfig, serverBasicConfig, fidDifference, pairRow, clockOf, driftOf, driftJudgement,
+    headlessSlots, headlessArgv, following, sessionsRows,
+    LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE,
     runtimePlan, checkoutRevision,
     FRAME_CEILING_MS, CLOCK_SHARE, LOAD_ALLOWANCE, RUN_SLACK, DEFAULT_TIMEOUT
 } = require('../probe-replay.cjs');
@@ -799,6 +801,118 @@ function maxGapOf(record) {
     equal(stated.line, true, 'the runtime drift line is noticed when it is present');
     equal(driftOf('1.591,3.117').length, 2, 'a drift vector is two numbers');
     assert.throws(() => driftOf('1.5'), /--drift/, 'a drift vector of one number is refused');
+}
+
+    // 18. The sessions run states two headless slots in the copy and lists their
+    // address in the server config, so two real sessions can join one server.
+{
+    const cfg = serverConfig('probe.Altis');
+    ok(/^headlessClients\[\] = \{"127\.0\.0\.1"\};$/m.test(cfg),
+        'the server config lists the headless client address');
+    ok(/^localClient\[\] = \{"127\.0\.0\.1"\};$/m.test(cfg),
+        'the server config lists the local client address');
+    ok(/^maxPlayers = 4;$/m.test(cfg), 'the cap covers the observer slot and the two headless slots');
+
+    const template = fs.readFileSync(path.join(__dirname, '..', '..', 'producer', 'runtime', 'mission.sqm'), 'utf8');
+    const slots = headlessSlots(template, 2);
+    equal(slots.added, 2, 'two headless slots are added');
+    ok(/class Groups \{ items=3;/.test(slots.text), 'the group list counts the two added slots');
+    equal((slots.text.match(/vehicle="HeadlessClient_F"/g) || []).length, 2, 'both slots are headless clients');
+    ok(/text="HC1"/.test(slots.text) && /text="HC2"/.test(slots.text), 'both slots are named');
+    equal((slots.text.match(/side="LOGIC"/g) || []).length, 4, 'each group and its unit states the LOGIC side');
+    equal((slots.text.match(/player="PLAY CDG"/g) || []).length, 2,
+        'each slot is playable and leads its group, as a real mission states it');
+    equal((slots.text.match(/player="PLAYER COMMANDER"/g) || []).length, 1, 'the observer slot is unchanged');
+    ok(!/HeadlessClient_F/.test(template), 'the template itself states no headless slot');
+
+    // The copy carries the slots; the input is not changed.
+    const input = path.join(folder, 'sessions.Altis.pbo');
+    const init = 'if (!hasInterface) exitWith {};\n';
+    savePbo(input, [
+        member('init.sqf', Buffer.from(init)),
+        member('mission.sqm', Buffer.from(template)),
+        member('replay\\manifest.sqf', Buffer.from('[1,"Altis","Probe",320597,15000,42,[],[0,0,0],[]]'))
+    ]);
+    const probe = path.join(__dirname, '..', '..', 'producer', 'runtime', 'replay', 'probe.sqf');
+    const withSlots = path.join(folder, 'slots.Altis.pbo');
+    probeCopy(input, withSlots, probe, [], false, null, false, 2);
+    const copied = unpack(openPbo(withSlots).find(entry => entry.name.toLowerCase() === 'mission.sqm')).toString('utf8');
+    equal((copied.match(/vehicle="HeadlessClient_F"/g) || []).length, 2, 'the copy holds the two slots');
+    equal(unpack(openPbo(input).find(entry => entry.name.toLowerCase() === 'mission.sqm')).toString('utf8'),
+        template, 'the input mission is unchanged');
+
+    const plain = path.join(folder, 'plain-slots.Altis.pbo');
+    probeCopy(input, plain, probe, []);
+    equal(unpack(openPbo(plain).find(entry => entry.name.toLowerCase() === 'mission.sqm')).toString('utf8'),
+        template, 'a run that states no sessions leaves the mission alone');
+
+    const sessions = parseArguments(['node', 's', 'r.pbo', '--sessions']);
+    equal(sessions.sessions, true, '--sessions is stated');
+    equal(sessions.server, true, '--sessions runs the server path');
+    assert.throws(() => parseArguments(['node', 's', 'r.pbo', '--sessions', '--pair']), /--pair/,
+        'the two-run and two-client modes cannot be combined');
+
+    const argv = headlessArgv({ port: 2307, name: 'HC1', profiles: '/tmp/hc1', mod: '' });
+    ok(argv.includes('-client'), 'a headless client states the client mode');
+    ok(argv.includes('-connect=127.0.0.1'), 'the address is a parameter of its own');
+    ok(argv.includes('-port=2307'), 'the port is a parameter of its own');
+    ok(argv.includes('-name=HC1') && argv.includes('-profiles=/tmp/hc1'),
+        'each client takes its own name and profile folder');
+    ok(!argv.some(argument => /^-password/.test(argument)), 'no password is passed for an empty password');
+    ok(!argv.includes('-server'), 'a headless client is not a server');
+}
+
+    // 19. The sessions verdict weighs each assertion from the server log alone.
+{
+    const first = LEFT_LINE.exec('19:05:49 "Drewski Replay Mod dedicated replay: client 3 left, 1 viewer(s) remain"');
+    equal(first[2], '1', 'the leaving line states one viewer remains');
+    const last = LEFT_LINE.exec('19:07:49 "Drewski Replay Mod dedicated replay: client 3 left, no viewers remain, ending"');
+    equal(last[2], undefined, 'the ending line states no viewer count');
+
+    const good = {
+        joins: ['HC1', 'HC2'],
+        firstLeave: 'client 3 left, 1 viewer(s) remain',
+        secondLeave: 'client 3 left, no viewers remain, ending',
+        endedEarly: false,
+        survivorConnected: true,
+        stepAdvanced: true,
+        survivorEvidence: 'HC2 stays connected, step 1000 ms to 9000 ms',
+        missionEnd: '19:07:49 Mission probe.Altis: END1'
+    };
+    const rows = sessionsRows(good);
+    equal(rows.map(row => row.check), ['join', 'first leave', 'no end', 'survivor', 'second leave', 'mission end'],
+        'the verdict states six rows in order');
+    equal(rows.filter(row => row.ok).length, 6, 'a healthy run passes every row');
+    const flipped = (change) => sessionsRows(Object.assign({}, good, change)).filter(row => !row.ok).map(row => row.check);
+    equal(flipped({ joins: ['HC1'] }), ['join'], 'one client is not two sessions');
+    equal(flipped({ firstLeave: 'client 3 left, no viewers remain, ending' }), ['first leave', 'no end'],
+        'an ending on the first leave fails the leave row and the no-end row');
+    equal(flipped({ endedEarly: true }), ['no end'], 'a mission end while a viewer remains fails');
+    equal(flipped({ survivorConnected: false }), ['survivor'], 'a disconnect for the survivor fails');
+    equal(flipped({ stepAdvanced: false }), ['survivor'], 'a replay that stops fails');
+    equal(flipped({ secondLeave: 'client 9 left, 1 viewer(s) remain' }), ['second leave'],
+        'the last leave must state no viewers remain');
+    equal(flipped({ missionEnd: 'nothing here' }), ['mission end'], 'a missing END1 fails');
+}
+
+    // 20. A growing log is read forward once, so a matched line is not matched
+    // again on the next wait.
+{
+    const file = path.join(folder, 'grow.log');
+    fs.writeFileSync(file, 'one\n');
+    const log = following(file);
+    equal(log.wait(/one/, 200).line, 'one', 'a line already written is found');
+    fs.appendFileSync(file, 'two\n');
+    equal(log.wait(/two/, 2000).line, 'two', 'a line appended later is found');
+    equal(log.wait(/one/, 300), null, 'a line matched before is not matched again');
+    equal(log.wait(/two/, 300), null, 'a line matched before is not matched again');
+    fs.appendFileSync(file, 'DRPROBE|step|t1|1064|30|5021\nDRPROBE|step|t2|9000|30|80\n');
+    const step = log.wait(STEP_LINE, 2000);
+    equal(STEP_LINE.exec(step.line)[1], '1064', 'a step line states its replay time');
+    equal(STEP_LINE.exec(log.wait(STEP_LINE, 2000).line)[1], '9000', 'the next step is weighed next');
+    equal(READY_LINE.test('15:13:34 "DRPROBE|ready|153|320597|0|0"'), true, 'the ready mark is noticed');
+    equal(MISSION_END_LINE.test('15:18:59 "DRPROBE|end|320597|duration|0|-1"'), false,
+        'a replay end is not a mission end');
 }
 
 fs.rmSync(folder, { recursive: true, force: true });
