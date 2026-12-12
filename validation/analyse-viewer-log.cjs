@@ -36,6 +36,13 @@ function fields(text) {
     return found;
 }
 
+// A measured pair such as `poseLagM=[0.001,0.004]`. The single-number field
+// reader stops at the comma, so a pair is read as a pair.
+function pair(name, text) {
+    const found = text.match(new RegExp(name + '=\\[(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)\\]'));
+    return found ? [Number(found[1]), Number(found[2])] : null;
+}
+
 function percent(values, share) {
     if (values.length === 0) return null;
     const sorted = values.slice().sort((a, b) => a - b);
@@ -85,6 +92,35 @@ function parse(text) {
         const viewer = line.match(VIEWER);
         if (viewer) {
             const sample = fields(viewer[1]);
+            // Lag and drift are pairs on one field each, so they are read as
+            // pairs rather than left to the single-number field reader, and they
+            // are kept apart.
+            const lag = pair('poseLagM', viewer[1]);
+            if (lag) {
+                delete sample.poseLagM;
+                sample.poseLagMean = lag[0];
+                sample.poseLagMax = lag[1];
+            }
+            const drift = pair('engineDriftM', viewer[1]);
+            if (drift) {
+                delete sample.engineDriftM;
+                sample.engineDriftMean = drift[0];
+                sample.engineDriftMax = drift[1];
+            }
+            // A swimming body is placed horizontally only, so its two numbers are
+            // read from their own fields and never added to the dry ones.
+            const swimLag = pair('swimPoseLagM', viewer[1]);
+            if (swimLag) {
+                delete sample.swimPoseLagM;
+                sample.swimLagMean = swimLag[0];
+                sample.swimLagMax = swimLag[1];
+            }
+            const swimDrift = pair('swimDriftM', viewer[1]);
+            if (swimDrift) {
+                delete sample.swimDriftM;
+                sample.swimDriftMean = swimDrift[0];
+                sample.swimDriftMax = swimDrift[1];
+            }
             if (Object.keys(sample).length === 0) result.skipped++;
             else result.viewer.push(sample);
             continue;
@@ -136,6 +172,34 @@ function summarise(result) {
     const pitch = result.viewer.filter(sample => 'pitchDrawPeakMs' in sample).map(sample => sample.pitchDrawPeakMs);
     if (pitch.length > 0) {
         out.push('  pitch draw peak ms: max ' + show(Math.max(...pitch)) + ', p95 ' + show(percent(pitch, 95)));
+    }
+
+    const lagMean = result.viewer.filter(sample => 'poseLagMean' in sample).map(sample => sample.poseLagMean);
+    const lagMax = result.viewer.filter(sample => 'poseLagMax' in sample).map(sample => sample.poseLagMax);
+    if (lagMean.length > 0) {
+        const mean = lagMean.reduce((sum, value) => sum + value, 0) / lagMean.length;
+        out.push('  pose lag m: mean ' + show(mean) + ', max ' + (lagMax.length > 0 ? show(Math.max(...lagMax)) : 'n/a'));
+    }
+
+    const driftMean = result.viewer.filter(sample => 'engineDriftMean' in sample).map(sample => sample.engineDriftMean);
+    const driftMax = result.viewer.filter(sample => 'engineDriftMax' in sample).map(sample => sample.engineDriftMax);
+    if (driftMean.length > 0) {
+        const mean = driftMean.reduce((sum, value) => sum + value, 0) / driftMean.length;
+        out.push('  engine drift m: mean ' + show(mean) + ', max ' + (driftMax.length > 0 ? show(Math.max(...driftMax)) : 'n/a'));
+    }
+
+    const swimLagMean = result.viewer.filter(sample => 'swimLagMean' in sample).map(sample => sample.swimLagMean);
+    const swimLagMax = result.viewer.filter(sample => 'swimLagMax' in sample).map(sample => sample.swimLagMax);
+    if (swimLagMean.length > 0) {
+        const mean = swimLagMean.reduce((sum, value) => sum + value, 0) / swimLagMean.length;
+        out.push('  swim lag m (horizontal): mean ' + show(mean) + ', max ' + (swimLagMax.length > 0 ? show(Math.max(...swimLagMax)) : 'n/a'));
+    }
+
+    const swimDriftMean = result.viewer.filter(sample => 'swimDriftMean' in sample).map(sample => sample.swimDriftMean);
+    const swimDriftMax = result.viewer.filter(sample => 'swimDriftMax' in sample).map(sample => sample.swimDriftMax);
+    if (swimDriftMean.length > 0) {
+        const mean = swimDriftMean.reduce((sum, value) => sum + value, 0) / swimDriftMean.length;
+        out.push('  swim drift m (horizontal): mean ' + show(mean) + ', max ' + (swimDriftMax.length > 0 ? show(Math.max(...swimDriftMax)) : 'n/a'));
     }
 
     const active = result.viewer.filter(sample => 'active' in sample).map(sample => sample.active);

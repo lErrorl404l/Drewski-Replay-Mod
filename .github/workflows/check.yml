@@ -154,6 +154,8 @@ jobs:
           node-version: '22'
       - name: Packer parity
         run: node scripts/tests/mission-files.cjs
+      - name: Preview installer
+        run: node scripts/tests/install-preview.cjs
       - name: Recorder installer on a case-sensitive filesystem
         if: runner.os == 'Linux'
         shell: pwsh

@@ -1,32 +1,67 @@
 // Replay-time interpolation, independent of capture and display frame rates.
+// Playback reads the recorded chord between the two motion samples: the
+// recording is already smooth, so the only thing an ease can add is a departure
+// from it. A cubic Hermite once joined the samples using each endpoint's
+// recorded velocity as its tangent. It met the samples, but between them it left
+// the body off its own path, first one side then the other, by up to 9.6 percent
+// of the tangent travel that disagreed with the chord, and a seek restarted that
+// departure. The viewer line states the distance that remains, in metres.
 BRP_fnc_smoothPosition={
     params ["_a","_b","_f","_gap",["_slot",3]];
     private _p0=_a select _slot; private _p1=_b select _slot;
     if (_gap<=0 || {_gap>2000} || {_p0 isEqualTo _p1}) exitWith {+_p0};
-    private _dt=_gap/1000;
-    private _v0=_a select 6; private _v1=_b select 6;
-    private _f2=_f*_f; private _f3=_f2*_f;
-    private _out=[];
-    for "_axis" from 0 to 2 do {
-        private _x0=_p0 select _axis; private _x1=_p1 select _axis;
-        private _slope=(_x1-_x0)/_dt;
-        // Limit tangents at stops/reversals; do not invent excursions between samples.
-        private _m0=(_v0 select _axis); private _m1=(_v1 select _axis);
-        if (_m0*_slope<=0) then {_m0=0;}; if (_m1*_slope<=0) then {_m1=0;};
-        private _limit=3*abs _slope;
-        _m0=(_m0 max (-_limit)) min _limit; _m1=(_m1 max (-_limit)) min _limit;
-        private _value=_x0+((-2*_f3+3*_f2)*(_x1-_x0)+(_f3-2*_f2+_f)*_dt*_m0+(_f3-_f2)*_dt*_m1);
-        _out pushBack ((_value max (_x0 min _x1)) min (_x0 max _x1));
-    };
-    _out
+    _p0 vectorAdd ((_p1 vectorDiff _p0) vectorMultiply (_f max 0 min 1))
 };
 BRP_fnc_placeActor={
     params ["_o","_a","_b","_f","_gap","_dir","_up"];
     if (isNull _o) exitWith {};
     private _world=(count _a>=12 && {count _b>=12});
     private _curve=if (_o isKindOf "CAManBase") then {[]} else {_o getVariable ["BRP_vehiclePose",[]]};
+    // A swimming body is placed horizontally only. Arma's buoyancy holds it on
+    // the water surface the replay is played on, and a recorded height fights
+    // that, because the wave phase was never recorded. The water is read from
+    // the engine's own state: every swim move is named Aswm*, so the current
+    // move states it. `underwater` alone is not enough: it is true only when the
+    // body is fully submerged and is documented as unreliable for men.
+    private _swim=(_o isKindOf "CAManBase") && {simulationEnabled _o} && {"aswm" in toLower (animationState _o)};
     private _pos=if (count _curve==5) then {+(_curve select 0)} else {[_a,_b,_f,_gap,[3, 11] select (_world)] call BRP_fnc_smoothPosition};
     if (!_world) then {_pos=[_pos] call BRP_fnc_worldPosition;};
+    if (count _curve!=5) then {
+        // What this frame asked for: the distance from the pose it commits to the
+        // recorded position at the same replay time. Placement is arithmetic on
+        // the recording, so a reader must see zero here. A swimmer's height is
+        // the engine's, so that actor is weighed on the horizontal only, which
+        // is why the viewer line carries a second pair for water.
+        private _slot=[3,11] select _world;
+        private _chord=(_a select _slot) vectorAdd (((_b select _slot) vectorDiff (_a select _slot)) vectorMultiply _f);
+        if (!_world) then {_chord=[_chord] call BRP_fnc_worldPosition;};
+        private _delta=_pos vectorDiff _chord;
+        if (_swim) then {_delta set [2,0];};
+        private _lag=vectorMagnitude _delta;
+        if (_swim) then {
+            BRP_swimLagSum=BRP_swimLagSum+_lag; BRP_swimLagCount=BRP_swimLagCount+1; BRP_swimLagMax=BRP_swimLagMax max _lag;
+        } else {
+            BRP_lagSum=BRP_lagSum+_lag; BRP_lagCount=BRP_lagCount+1; BRP_lagMax=BRP_lagMax max _lag;
+            BRP_smoothFSum=BRP_smoothFSum+_f; BRP_smoothGapSum=BRP_smoothGapSum+_gap;
+        };
+    };
+    // What survived the engine: the gap between where the engine has the body
+    // when this placement starts and the recorded position the previous
+    // placement committed it to. The runtime writes every frame, so a body it
+    // did not place in the last two frames is left out; otherwise the whole
+    // recorded path would read as drift. Lag and drift stay separate numbers,
+    // and a swimmer's drift is horizontal for the same reason as its lag.
+    private _committed=_o getVariable ["BRP_placeLast",[]];
+    if (count _committed==3 && {(diag_frameNo-(_o getVariable ["BRP_placeFrame",-10]))<=2} && {simulationEnabled _o}) then {
+        private _drift=(getPosWorld _o) vectorDiff _committed;
+        if (_swim) then {_drift set [2,0];};
+        private _driftM=vectorMagnitude _drift;
+        if (_swim) then {
+            BRP_swimDriftSum=BRP_swimDriftSum+_driftM; BRP_swimDriftCount=BRP_swimDriftCount+1; BRP_swimDriftMax=BRP_swimDriftMax max _driftM;
+        } else {
+            BRP_driftSum=BRP_driftSum+_driftM; BRP_driftCount=BRP_driftCount+1; BRP_driftMax=BRP_driftMax max _driftM;
+        };
+    };
     if ((!(_o isKindOf "CAManBase") && {!(_o getVariable ["BRP_nativePower",false])}) || {isNil {_o getVariable "BRP_originOffset"} && {!_world}}) then {_o setVectorDirAndUp [_dir,_up];};
     if (!_world) then {
         // Old captures lack model-origin coordinates. Keep one stable model-space
@@ -59,6 +94,10 @@ BRP_fnc_placeActor={
     // it identically. Gated, because a normal replay has no reader for it.
     if ((missionNamespace getVariable ["BRP_fidelityTarget",false]) isEqualTo true) then {_o setVariable ["BRP_placeTarget",+_pos];};
     if (_o isKindOf "CAManBase") then {
+        // A swimmer keeps the engine's current height: this write is then
+        // horizontal only, and buoyancy is free to hold the body on the water
+        // surface the replay is played on. Everything else is placed as before.
+        if (_swim) then {_pos set [2,(getPosWorld _o) select 2];};
         // One coherent transform update instead of separate teleport/direction/
         // velocity mutations during native skeletal blending. customCenter [0,0,0]
         // means model origin, preserving the existing world-coordinate placement.
@@ -83,4 +122,6 @@ BRP_fnc_placeActor={
         diag_log format ["Drewski Replay Mod placement t=%1 class=%2 modelOriginRecorded=%3 targetWorld=%4 actualWorld=%5 actualASL=%6 terrain=%7",BRP_time,typeOf _o,_world,_pos,getPosWorld _o,getPosASL _o,getTerrainHeightASL _pos];
         _o setVariable ["BRP_loggedChunk",BRP_chunk];
     };
+    // The recorded position this placement asked for, read back at the next one.
+    _o setVariable ["BRP_placeLast",+_pos]; _o setVariable ["BRP_placeFrame",diag_frameNo];
 };

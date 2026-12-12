@@ -495,6 +495,11 @@ function driftJudgement(text, options) {
     const hold = settings.driftHold || DRIFT_HOLD;
     const read = driftReadings(text);
     const line = /DREWSKI_ENV\|drift=wind\|/.test(String(text));
+    // A silent watchdog cannot be told from a working one unless the row states
+    // how many corrections it wrote: a run with none reads "0 corrections".
+    const corrections = String(text).split(/\r?\n/)
+        .filter(entry => /DREWSKI_ENV\|drift=/.test(entry)).length;
+    const stated = corrections + ' correction' + (corrections === 1 ? '' : 's');
     if (target === undefined || target === null) {
         return { ok: false, measured: 'no recorded vector was stated to weigh against, DREWSKI_ENV|drift '
             + (line ? 'present' : 'absent'), line, window, floor, hold };
@@ -532,9 +537,11 @@ function driftJudgement(text, options) {
         floor,
         hold,
         line,
+        corrections,
         measured: 'worst ' + round(worst) + ' m/s at s=' + worstSecond + ', end ' + round(endShift)
             + ' m/s over ' + inside.length + ' readings in ' + window + ' s (floor ' + floor
-            + ', hold ' + hold + '), DREWSKI_ENV|drift ' + (line ? 'present' : 'absent')
+            + ', hold ' + hold + '), ' + stated
+            + ', DREWSKI_ENV|drift ' + (line ? 'present' : 'absent')
     };
 }
 
@@ -1766,6 +1773,9 @@ function pairRuns(options, input) {
 const SESSION_CLIENTS = 2;
 const SESSION_READY_MS = LOAD_ALLOWANCE * 1000;
 const SESSION_JOIN_MS = 180000;
+// A connection line states the player the engine assigns the session. The name
+// is not the profile name, so the id is what tells two sessions apart.
+const CONNECTED_ANY = /Player \S+ connected \(id=(\d+)\)/;
 const SESSION_EVENT_MS = 120000;
 // The fix states the viewer count itself, so the proof reads the fix and not
 // the engine's wording. `left, <n> viewer(s) remain` and
@@ -1943,14 +1953,31 @@ function sessionRuns(options, input) {
             clients.push(child);
             console.log('  client   HC' + index + ' pid ' + child.pid + ', log ' + clientLog);
         }
+        // A headless client connects under the name the engine gives it, not the
+        // profile it loads, so the join is counted by connection id: two distinct
+        // ids is two sessions. Each client's own log states the address it reached,
+        // so a client that never connected cannot be counted by another's line.
         const joins = [];
+        const seen = new Set();
+        const deadline = Date.now() + SESSION_JOIN_MS;
+        while (joins.length < SESSION_CLIENTS && Date.now() < deadline) {
+            const found = log.wait(CONNECTED_ANY, 1000);
+            if (found === null) continue;
+            const id = CONNECTED_ANY.exec(found.line)[1];
+            if (seen.has(id)) continue;
+            seen.add(id);
+            joins.push('id ' + id);
+        }
+        if (joins.length < SESSION_CLIENTS) {
+            throw sessionFailure('join', 'both headless clients are connected within '
+                + Math.round(SESSION_JOIN_MS / 1000) + ' s', joins.length + ' connected');
+        }
         for (let index = 1; index <= SESSION_CLIENTS; index += 1) {
-            const stated = 'HC' + index;
-            if (log.wait(new RegExp(CONNECTED_NAME + stated + ' connected \\(id='), SESSION_JOIN_MS) === null) {
-                throw sessionFailure('join', 'both headless clients are connected within '
-                    + Math.round(SESSION_JOIN_MS / 1000) + ' s', stated + ' is not connected');
+            const text = fs.readFileSync(path.join(work, 'client-hc' + index + '.log'), 'utf8');
+            if (!text.includes('Client connected: 127.0.0.1:' + port)) {
+                throw sessionFailure('join', 'each client states the server it reached',
+                    'HC' + index + ' states no connection to port ' + port);
             }
-            joins.push(stated);
         }
 
         const before = log.wait(STEP_LINE, SESSION_EVENT_MS);
@@ -1968,7 +1995,9 @@ function sessionRuns(options, input) {
         }
 
         const after = log.wait(STEP_LINE, SESSION_EVENT_MS);
-        const gone = log.lines.slice(first.index + 1).find(line => /Player HC2 disconnected/.test(line));
+        const survivorId = joins[1].replace('id ', '');
+        const gone = log.lines.slice(first.index + 1)
+            .find(line => /disconnected/.test(line) && line.includes('(' + survivorId + ')'));
         const earlyEnd = log.lines.slice(first.index + 1).find(line => MISSION_END_LINE.test(line));
         const afterTime = after === null ? null : Number(STEP_LINE.exec(after.line)[1]);
         const facts = {
@@ -2586,5 +2615,6 @@ module.exports = {
     wedgeFacts,
     seekOk, seekMeasured, seekExpected,
     runtimePlan, checkoutRevision, archiveRevision,
+    SHIPPED, shippedRuntime, worldOf,
     FRAME_CEILING_MS, CLOCK_SHARE, LOAD_ALLOWANCE, RUN_SLACK, DEFAULT_TIMEOUT
 };
