@@ -27,12 +27,20 @@ BAR_writerEH=addMissionEventHandler ["EachFrame", {
             private _row=BAR_queue select _n; private _tag=_row select 0;
             if (_tag=="deliveryCommit") then {_commits pushBack (_row select [1]);_n=_n+1;} else {
                 // Cheap size estimates; emit still measures the exact final text and splits oversized packets.
-                private _size=if (_tag=="rm") then {56} else {
+                // A motion row costs about 46 characters on the delta path and its own text
+                // length when the encoder cannot delta it, so read the same cache the encoder
+                // reads. An under-counted full row overflows the packet, and that split resets
+                // the cache, which makes every row full for one line.
+                private _size=if (_tag=="rm") then {
+                    if (isNil "BAR_wireMotion" || {(BAR_wireMotion getOrDefault [_row select 2,[]]) isEqualTo []}) then {count str _row} else {46}
+                } else {
                     if (_tag=="rs") then {128+4*count (_row select 8)} else {count str _row}
                 };
                 // Fill to the packet cap less the wrapper and quote allowance; emit still
-                // measures the exact text and splits an oversize packet in halves.
-                if (_chars+_size>(if (BAR_nativeEnabled) then {30000} else {BAR_lineCap-150}) && {count _batch>0}) then {_stop=true;} else {
+                // measures the exact text and splits an oversize packet in halves. The
+                // reserve is the packet wrapper plus the RPT tag, about 30 characters,
+                // so the batch lands near the cap instead of a sixth below it.
+                if (_chars+_size>(if (BAR_nativeEnabled) then {30000} else {BAR_lineCap-60}) && {count _batch>0}) then {_stop=true;} else {
                     _batch pushBack _row;_chars=_chars+_size+1;_n=_n+1;
                 };
             };
