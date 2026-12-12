@@ -1154,7 +1154,12 @@ function probeCopy(input, destination, probeSource, settings, ship, seek, fideli
             // init cannot be hosted: its init leaves the dedicated server before
             // playback starts. A shipping run states the checkout's root init, so
             // the replay is weighed against the runtime under test.
-            const body = ship ? fs.readFileSync(rootInit()) : data;
+            // The group count is the exporter's: it writes `BRP_bakeGroups=<n>;`
+            // into the init it generates, and the shipped layers divide the
+            // replay by it, so dropping the line stops every layer that reads it.
+            const stated = ship ? (/^BRP_bakeGroups=\d+;\s*$/m.exec(data.toString('utf8')) || [''])[0] : '';
+            const exported = stated === '' ? '' : stated + '\n';
+            const body = Buffer.concat([Buffer.from(exported), ship ? fs.readFileSync(rootInit()) : data]);
             const injected = Buffer.concat([Buffer.from(probeInit(settings, seek)), body]);
             written.push(member(entry.name, injected));
         } else if (key === 'initserver.sqf' && ship) {
@@ -1795,9 +1800,15 @@ const SESSION_EVENT_MS = 120000;
 // The fix states the viewer count itself, so the proof reads the fix and not
 // the engine's wording. `left, <n> viewer(s) remain` and
 // `left, no viewers remain, ending` are the two forms the runtime writes.
-const LEFT_LINE = /client (-?\d+) left, (?:(\d+) viewer\(s\) remain|no viewers remain, ending)/;
+const LEFT_LINE = /client (-?\d+) left, (?:(\d+) viewer\(s\) remain|no viewers remain, ending(?: via endMission (END\d+))?)/;
 const CONNECTED_NAME = 'Player ';
-const MISSION_END_LINE = /(?:^|\W)END1(?:\W|$)|Mission [^\n]*\bended\b/;
+// The engine's own statement that the mission is over. This host's dedicated
+// server prints `Waiting for next game.` when a mission ends under -autoInit,
+// so that is the end the run reads. The runtime's own
+// `ending via endMission END1` line is not this evidence: the end is the
+// engine's to state, and an assertion that accepts our line cannot tell a call
+// that worked from one that was ignored.
+const MISSION_END_LINE = /(?:^|\s)Waiting for next game|(?:^|\s)Mission [^\n]*\bended\b/;
 const READY_LINE = /dedicated replay ready|DRPROBE\|ready\|/;
 const STEP_LINE = /DRPROBE\|step\|[^|]*\|(\d+)\|/;
 // The handler the fix replaced: it ended the mission on any disconnect, so one
@@ -1833,7 +1844,7 @@ function sessionsRows(facts) {
     row('second leave', 'the engine states the second session disconnected',
         facts.secondLeave === null ? 'no disconnect line' : facts.secondLeave.trim().slice(0, 90),
         facts.secondLeave !== null && DISCONNECT_LINE.test(facts.secondLeave));
-    row('mission end', 'the server states the mission end, END1',
+    row('mission end', 'the engine states the mission ended',
         facts.missionEnd === null ? 'no mission end line' : facts.missionEnd.trim().slice(0, 90),
         facts.missionEnd !== null && MISSION_END_LINE.test(facts.missionEnd));
     return rows;
@@ -2056,13 +2067,13 @@ function sessionRuns(options, input) {
         console.log('  kill     HC2 pid ' + clients[1].pid + ' (SIGKILL)');
         const second = log.wait(DISCONNECT_LINE, SESSION_EVENT_MS);
         if (second === null) {
-            throw sessionFailure('second leave', 'the runtime states that no viewer remains and the mission ends',
+            throw sessionFailure('second leave', 'the engine states the second session disconnected',
                 'no leaving line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
         }
         facts.secondLeave = second.line;
         const ended = log.wait(MISSION_END_LINE, SESSION_EVENT_MS);
         if (ended === null) {
-            throw sessionFailure('mission end', 'the server states the mission end, END1',
+            throw sessionFailure('mission end', 'the engine states the mission ended',
                 'no mission end line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
         }
         facts.missionEnd = ended.line;
