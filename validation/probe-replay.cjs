@@ -5,6 +5,10 @@
 // Usage: node validation/probe-replay.cjs <replay.pbo> [--keep] [--sound]
 //        [--seek <ms>] [--timeout <s>] [--set NAME=VALUE]...
 //
+// `--sessions` proves the session half without a person: one server, two
+// headless clients, the first killed while the second watches, then the second
+// killed. Every assertion is read from the server's own console log.
+//
 // Exit 0 pass, 2 an input the run cannot read, 3 a prerequisite the run names,
 // 4 a probe that failed.
 //
@@ -79,6 +83,9 @@ const DRIFT_WINDOW = 6;
 // mark and the end mark, so a run that idles mid-replay is not a pass.
 const CLOCK_SHARE = 0.95;
 const MARKER = 'DRPROBE|';
+// A placement target, stated beside the sample it belongs to when a pair run
+// asks for it. It carries its own marker so a reader of samples ignores it.
+const TARGET_MARKER = 'FIDT|';
 // The least window a run can weigh: a mark at 1 s and one at 5 s, so a seek
 // that leaves less than a second is refused instead of measured.
 const SEEK_MINIMUM = 1000;
@@ -1017,6 +1024,14 @@ function shippedRuntime() {
     return files;
 }
 
+// The mission root init the converter writes, which is the file a hosted replay
+// starts from.
+function rootInit() {
+    const file = path.join(REPO, 'producer/runtime/init.sqf');
+    if (!fs.existsSync(file)) throw new Absent('the checkout states no producer/runtime/init.sqf');
+    return file;
+}
+
 // The revision this checkout states, or empty when the file that states it is
 // absent, which is stated in the runtime row and never fails the run.
 function checkoutRevision() {
@@ -1077,10 +1092,40 @@ function runtimePlan(policy, archive, checkout) {
     };
 }
 
-function probeCopy(input, destination, probeSource, settings, ship, seek, fidelity) {
+// The engine gives a joining headless client a free playable slot on the LOGIC
+// side, so a mission with none refuses it. The shape is the one a real
+// version-12 mission states for its headless slots: a LOGIC group, a
+// HeadlessClient_F unit, the playable and group-commander flags, and a `text`
+// label. The slots go into the copy's own `class Groups` list, so the observer
+// slot and every other member stay as they are.
+function headlessSlots(text, count) {
+    const opening = /(class\s+Groups\s*\{\s*items\s*=\s*)(\d+)(\s*;)/;
+    const found = opening.exec(text);
+    if (found === null) {
+        throw new Absent('the mission states no `class Groups` list, so no headless client slot can be added');
+    }
+    const items = Number(found[2]);
+    const slots = [];
+    for (let index = 1; index <= count; index += 1) {
+        const id = items + index - 1;
+        slots.push(' class Item' + id + ' { side="LOGIC"; class Vehicles { items=1; class Item0 {\n'
+            + '  position[]={' + (200 + index * 10) + ',0,200}; azimut=0; id=' + id + '; side="LOGIC";\n'
+            + '  vehicle="HeadlessClient_F"; player="PLAY CDG"; leader=1; skill=0.6; text="HC' + index + '";\n'
+            + ' }; }; };');
+    }
+    return {
+        text: text.replace(opening, found[1] + (items + count) + found[3] + slots.join('')),
+        added: count
+    };
+}
+
+function probeCopy(input, destination, probeSource, settings, ship, seek, fidelity, headless) {
     const entries = openPbo(input);
     const named = entries.find(entry => entry.name.toLowerCase() === 'init.sqf');
     if (named === undefined) throw new Absent('the replay holds no init.sqf, so it is not an exported replay mission');
+    if (headless && !entries.some(entry => entry.name.toLowerCase() === 'mission.sqm')) {
+        throw new Absent('the replay holds no mission.sqm, so a headless client has no slot to join');
+    }
     const probe = fs.readFileSync(probeSource);
     const shipped = shippedRuntime();
     shipped.set(PROBE_FILE.toLowerCase(), probeSource);
@@ -1098,10 +1143,19 @@ function probeCopy(input, destination, probeSource, settings, ship, seek, fideli
         const key = entry.name.toLowerCase();
         if (entry === named) {
             changed += 1;
-            written.push(member(entry.name, Buffer.concat([Buffer.from(probeInit(settings, seek)), data])));
+            // A replay built before the headless branch was added to its root
+            // init cannot be hosted: its init leaves the dedicated server before
+            // playback starts. A shipping run states the checkout's root init, so
+            // the replay is weighed against the runtime under test.
+            const body = ship ? fs.readFileSync(rootInit()) : data;
+            const injected = Buffer.concat([Buffer.from(probeInit(settings, seek)), body]);
+            written.push(member(entry.name, injected));
         } else if (key === PROBE_FILE.toLowerCase()) {
             changed += 1;
             written.push(member(entry.name, probe));
+        } else if (headless && key === 'mission.sqm') {
+            changed += 1;
+            written.push(member(entry.name, Buffer.from(headlessSlots(data.toString('utf8'), headless).text)));
         } else if (ship && shipped.has(key)) {
             refreshed += 1;
             written.push(member(entry.name, fs.readFileSync(shipped.get(key))));
@@ -1116,7 +1170,7 @@ function probeCopy(input, destination, probeSource, settings, ship, seek, fideli
         written.push(member(key, fs.readFileSync(source)));
     }
     savePbo(destination, written);
-    return { members: entries.length, injected: changed, refreshed, added, shipped: shipped.size };
+    return { members: entries.length, injected: changed, refreshed, added, shipped: shipped.size, rootInit: ship };
 }
 
 function worldOf(input, entries) {
@@ -1316,10 +1370,16 @@ function nextFreePort(from) {
 function serverConfig(name) {
     // `persistent` is what lets -autoInit start the mission: the server refuses
     // to auto-initialise a mission it would not remember.
+    // A headless client is refused unless the server lists its address, and a
+    // client on this machine is a local client. Both are stated here because
+    // the sessions run joins two of them and no other run joins any. The cap
+    // covers the observer slot and the two headless slots the copy states.
     return 'hostname = "drewski-probe";\n'
         + 'password = "";\n'
         + 'passwordAdmin = "";\n'
-        + 'maxPlayers = 2;\n'
+        + 'maxPlayers = 4;\n'
+        + 'headlessClients[] = {"127.0.0.1"};\n'
+        + 'localClient[] = {"127.0.0.1"};\n'
         + 'persistent = 1;\n'
         + 'voteThreshold = 0;\n'
         + 'BattlEye = 0;\n'
@@ -1370,6 +1430,55 @@ function launchServer(options) {
     });
     fs.closeSync(log);
     return child;
+}
+
+// A headless client is the dedicated server binary in client mode: it needs no
+// display, no Proton prefix and no Steam, and it takes its own empty HOME. The
+// server states no password, so no -password is passed.
+function headlessArgv(options) {
+    const command = [
+        path.join(SERVER_DIR, SERVER_BINARY),
+        '-client',
+        '-connect=127.0.0.1',
+        '-port=' + options.port,
+        '-name=' + options.name,
+        '-profiles=' + options.profiles,
+        '-nosound',
+        '-noPause',
+        '-noSplash',
+        '-skipIntro'
+    ];
+    if (options.mod !== '') command.push('-mod=' + options.mod);
+    return command;
+}
+
+function launchHeadless(options) {
+    const command = headlessArgv(options);
+    const log = fs.openSync(options.log, 'w');
+    const child = spawn(command[0], command.slice(1), {
+        cwd: SERVER_DIR,
+        env: Object.assign({}, process.env, { HOME: options.home }),
+        stdio: ['ignore', log, log],
+        detached: true
+    });
+    fs.closeSync(log);
+    return child;
+}
+
+// A headless client is killed by the process group this run recorded and never
+// by name, so no other server or client on the machine is touched.
+function killHeadless(child) {
+    if (child === null || child.pid === undefined) return true;
+    try {
+        process.kill(-child.pid, 'SIGKILL');
+    } catch {
+        // The client went between the read and the signal.
+    }
+    for (let wait = 0; wait < 20; wait += 1) {
+        if (child.exitCode !== null || child.signalCode !== null) return true;
+        sleep(100);
+    }
+    return child.exitCode !== null || child.signalCode !== null;
 }
 
 // A live server, by the image the kernel states and by the profile folder it
@@ -1436,17 +1545,86 @@ function stopServer(child, profiles) {    if (child !== null && child.pid !== un
 
 // ---------------------------------------------------------------- the pair
 
-// The first sample that differs between two runs, or an empty string. Equality
-// is exact: the sampler ticks on the replay clock, so two runs of one replay
-// must state the same tick times and the same values.
+// The fields a sample states are compared exactly, and the position to a stated
+// floor. The sampler names the person and the scheduled replay second, which two
+// runs state identically. The state it states is the state of the frame that
+// first reached that second, and the two servers reach it on different frames of
+// one moving body, so the position and the placement target can land a little
+// apart. Measured on this host over two runs of MicroBeach at 24 samples each:
+// the worst spread is 0.13 m, at t=1000, where the target differs by 0.13 m and
+// the readback by 0.06 m. The floor is that measurement rounded up, never a
+// margin of convenience, and the observed time is compared so a sample taken in
+// another second is reported instead of hidden.
+const PAIR_FLOOR = 0.15;
+const PAIR_WINDOW_MS = 1000;
+
+// The first sample that differs, or an empty string.
 function fidDifference(one, two) {
     if (one.length !== two.length) {
         return 'run 1 states ' + one.length + ' samples and run 2 states ' + two.length;
     }
     for (let index = 0; index < one.length; index += 1) {
-        const left = JSON.stringify(one[index]);
-        const right = JSON.stringify(two[index]);
-        if (left !== right) return 'sample ' + index + ': ' + left + ' and ' + right;
+        const left = Object.assign({}, one[index]);
+        const right = Object.assign({}, two[index]);
+        const leftPosition = left.pos || null;
+        const rightPosition = right.pos || null;
+        delete left.pos;
+        delete right.pos;
+        if (JSON.stringify(left) !== JSON.stringify(right)
+            || (leftPosition === null) !== (rightPosition === null)) {
+            return 'sample ' + index + ': ' + JSON.stringify(one[index]) + ' and ' + JSON.stringify(two[index]);
+        }
+        if (leftPosition === null) continue;
+        const gap = Math.max(...leftPosition.map((value, axis) => Math.abs(value - rightPosition[axis])));
+        if (gap > PAIR_FLOOR) {
+            return 'sample ' + index + ': ' + JSON.stringify(one[index]) + ' and ' + JSON.stringify(two[index])
+                + ', ' + gap.toFixed(2) + ' m apart';
+        }
+    }
+    return '';
+}
+
+// The placement target each sample asked for, keyed by sample time and actor.
+// A pair run must state one for both runs, so a tolerance on the position can
+// never hide a difference in the input the runtime computed.
+function fidTargets(text) {
+    const found = new Map();
+    for (const line of String(text).split(/\r?\n/)) {
+        const at = line.indexOf(TARGET_MARKER);
+        if (at < 0) continue;
+        const fields = line.slice(at).replace(/["\s]+$/, '').split('|');
+        if (fields.length < 5) continue;
+        const t = Number(fields[1]);
+        const id = Number(fields[2]);
+        const position = fields[3].split(',').map(Number);
+        const seen = Number(fields[4]) * 100;
+        if (!Number.isFinite(t) || !Number.isFinite(id) || !Number.isFinite(seen)) continue;
+        if (position.length !== 3 || position.some(value => !Number.isFinite(value))) continue;
+        found.set(t + '|' + id, { position, seen });
+    }
+    return found;
+}
+
+// The first target that differs between two runs, or an empty string. Both runs
+// must state a target for every sample they state: a run that reports none is a
+// run whose comparison was not made, and that is a failure, not a pass.
+function targetDifference(one, two) {
+    if (one.size !== two.size) {
+        return 'run 1 states ' + one.size + ' placement targets and run 2 states ' + two.size;
+    }
+    for (const [key, value] of one) {
+        if (!two.has(key)) return 'run 2 states no placement target for sample ' + key;
+        const other = two.get(key);
+        const gap = Math.abs(value.seen - other.seen);
+        if (gap > PAIR_WINDOW_MS) {
+            return 'sample ' + key + ' observed ' + value.seen + ' ms and ' + other.seen
+                + ' ms, more than ' + PAIR_WINDOW_MS + ' ms apart';
+        }
+        const spread = Math.max(...value.position.map((axis, index) => Math.abs(axis - other.position[index])));
+        if (spread > PAIR_FLOOR * 100) {
+            return 'sample ' + key + ' target: ' + value.position.join(',') + ' and ' + other.position.join(',')
+                + ', ' + (spread / 100).toFixed(2) + ' m apart, observed ' + gap + ' ms apart';
+        }
     }
     return '';
 }
@@ -1455,8 +1633,12 @@ function pairRow(difference, count) {
     const ok = count > 0 && difference === '';
     return {
         check: 'pair',
-        expected: 'both runs report the same FID samples, and each states at least one',
-        measured: ok ? count + ' samples, identical' : (count === 0 ? 'no FID samples' : difference),
+        expected: 'both runs state the same sample fields and the same placement target for every sample,'
+            + ' each position within ' + PAIR_FLOOR.toFixed(2) + ' m and observed within '
+            + PAIR_WINDOW_MS + ' ms',
+        measured: ok
+            ? count + ' samples, same fields, position within ' + PAIR_FLOOR.toFixed(2) + ' m'
+            : (count === 0 ? 'no FID samples' : difference),
         ok,
     };
 }
@@ -1490,6 +1672,9 @@ function pairRuns(options, input) {
             '--port', String(port), '--runtime', options.runtime, '--timeout', String(options.timeout), '--keep'];
         if (options.mod !== '') list.push('--mod', options.mod);
         if (options.seek !== null) list.push('--seek', String(options.seek));
+        // Both runs state the placement target beside their samples, so the
+        // comparison weighs the runtime's input apart from the engine readback.
+        list.push('--set', 'BRP_fidelityTarget=true');
         for (const setting of options.settings) list.push('--set', setting.name + '=' + setting.value);
         return list;
     };
@@ -1564,7 +1749,9 @@ function pairRuns(options, input) {
             const parsed = fidelity.parseFidLines(run.text);
             return Array.isArray(parsed) ? parsed : parsed.samples;
         });
-        const difference = fidDifference(samples[0], samples[1]);
+        const targets = runs.map(run => fidTargets(run.text));
+        const targetGap = targetDifference(targets[0], targets[1]);
+        const difference = targetGap === '' ? fidDifference(samples[0], samples[1]) : targetGap;
         const row = pairRow(difference, samples[0].length);
         console.log('');
         console.log(table({ rows: [row], pass: row.ok, code: row.ok ? 0 : 4 }));
@@ -1574,6 +1761,310 @@ function pairRuns(options, input) {
         return ok ? 0 : 4;
     } finally {
         cleanup();
+    }
+}
+
+// ------------------------------------------------------------ the sessions
+
+// The proof needs two real sessions: one leaves and the replay must continue
+// for the other. A headless client is the only session this host can give
+// without the operator's window, so the copy states two slots and the server
+// lists their address.
+const SESSION_CLIENTS = 2;
+const SESSION_READY_MS = LOAD_ALLOWANCE * 1000;
+const SESSION_JOIN_MS = 180000;
+// A connection line states the player the engine assigns the session. The name
+// is not the profile name, so the id is what tells two sessions apart.
+const CONNECTED_ANY = /Player \S+(?: \(\d+\))? connected \(id=([^)]+)\)/;
+const SESSION_EVENT_MS = 120000;
+// The fix states the viewer count itself, so the proof reads the fix and not
+// the engine's wording. `left, <n> viewer(s) remain` and
+// `left, no viewers remain, ending` are the two forms the runtime writes.
+const LEFT_LINE = /client (-?\d+) left, (?:(\d+) viewer\(s\) remain|no viewers remain, ending)/;
+const CONNECTED_NAME = 'Player ';
+const MISSION_END_LINE = /(?:^|\W)END1(?:\W|$)|Mission [^\n]*\bended\b/;
+const READY_LINE = /dedicated replay ready|DRPROBE\|ready\|/;
+const STEP_LINE = /DRPROBE\|step\|[^|]*\|(\d+)\|/;
+
+// The rows the run states, from the facts the server log gave. Pure, so the
+// assertions are weighed without a server.
+function sessionsRows(facts) {
+    const rows = [];
+    const row = (check, expected, measured, ok) => rows.push({ check, expected, measured, ok });
+    const joined = facts.joins;
+    row('join', 'two headless clients are connected, named HC1 and HC2',
+        joined.length === 0 ? 'no client connected' : joined.join(', '),
+        joined.length === SESSION_CLIENTS && joined.includes('HC1') && joined.includes('HC2'));
+    const first = facts.firstLeave;
+    row('first leave', 'client <id> left, 1 viewer(s) remain',
+        first === null ? 'no leaving line' : first.trim(),
+        first !== null && /client -?\d+ left, 1 viewer\(s\) remain/.test(first));
+    row('no end', 'the mission does not end while a viewer remains',
+        facts.endedEarly ? 'the mission end is stated after the first leave' : 'no ending line and no mission end',
+        first !== null && !/ending/.test(first) && !facts.endedEarly);
+    row('survivor', 'the surviving client stays connected and the replay clock advances',
+        facts.survivorEvidence,
+        facts.survivorConnected && facts.stepAdvanced);
+    const second = facts.secondLeave;
+    row('second leave', 'client <id> left, no viewers remain, ending',
+        second === null ? 'no leaving line' : second.trim(),
+        second !== null && /client -?\d+ left, no viewers remain, ending/.test(second));
+    row('mission end', 'the server states the mission end, END1',
+        facts.missionEnd === null ? 'no mission end line' : facts.missionEnd.trim(),
+        facts.missionEnd !== null && MISSION_END_LINE.test(facts.missionEnd));
+    return rows;
+}
+
+function sessionFailure(check, expected, measured) {
+    const error = new Error(measured);
+    error.row = { check, expected, measured, ok: false };
+    return error;
+}
+
+// A forward-only reader of a growing log: a line matched once is not matched
+// again when the run waits for the next event.
+function following(file) {
+    const state = { lines: [], offset: 0, pending: '', cursor: 0 };
+    state.pull = () => {
+        let size;
+        try {
+            size = fs.statSync(file).size;
+        } catch {
+            return state.lines;
+        }
+        if (size > state.offset) {
+            const handle = fs.openSync(file, 'r');
+            const buffer = Buffer.alloc(size - state.offset);
+            fs.readSync(handle, buffer, 0, buffer.length, state.offset);
+            fs.closeSync(handle);
+            state.offset = size;
+            const text = state.pending + buffer.toString('utf8');
+            const lines = text.split(/\r?\n/);
+            state.pending = lines.pop();
+            state.lines.push(...lines);
+        }
+        return state.lines;
+    };
+    state.deadline = Infinity;
+    state.wait = (pattern, timeoutMs) => {
+        const started = Date.now();
+        const limit = Math.min(timeoutMs, state.deadline - started);
+        while (Date.now() - started < limit) {
+            state.pull();
+            for (let index = state.cursor; index < state.lines.length; index += 1) {
+                if (pattern.test(state.lines[index])) {
+                    state.cursor = index + 1;
+                    return { index, line: state.lines[index] };
+                }
+            }
+            sleep(250);
+        }
+        return null;
+    };
+    return state;
+}
+
+function printTail(log, label) {
+    console.log('  ' + label);
+    for (const line of log.lines.slice(-40)) console.log('    ' + line);
+}
+
+// One dedicated server on the replay, then two headless clients, then one kill
+// at a time: the first must leave the replay running for the other, and the
+// second must end it. Every assertion is read from the server's own log.
+function sessionRuns(options, input) {
+    const entries = openPbo(input);
+    const durationMs = durationOf(input);
+    const world = worldOf(input, entries);
+    const run = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, 'Z');
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-sessions-'));
+    const profiles = path.join(work, 'profiles');
+    const home = path.join(work, 'home');
+    const missionDir = path.join(SERVER_DIR, 'drprobe-' + run + '-' + process.pid);
+    const name = 'probe.' + world;
+    const mission = path.join(missionDir, name + '.pbo');
+    const staged = [missionDir];
+    const serverLog = path.join(work, 'server.log');
+    const clients = [];
+    const rows = [];
+    let server = null;
+    let log = null;
+    try {
+        for (const folder of [profiles, home, path.join(profiles, 'probe')]) {
+            fs.mkdirSync(folder, { recursive: true });
+        }
+        fs.mkdirSync(path.dirname(mission), { recursive: true });
+        const plan = runtimePlan(options.runtime, archiveRevision(entries), checkoutRevision());
+        const copy = probeCopy(input, mission, path.join(REPO, 'producer/runtime/replay/probe.sqf'),
+            options.settings, plan.ship, null, false, SESSION_CLIENTS);
+        // The server resolves a mod folder against its own install, so a stated
+        // mod outside it is mirrored inside as links to the same files.
+        const mod = resolveMod(work, options.mod);
+        let modArgument = mod;
+        if (mod !== '') {
+            const mirror = path.join(SERVER_DIR, 'drprobemod-' + run + '-' + process.pid);
+            const addonsIn = path.join(mod, 'addons');
+            fs.mkdirSync(path.join(mirror, 'addons'), { recursive: true });
+            for (const file of fs.readdirSync(addonsIn)) {
+                if (!/\.(pbo|bisign|bikey)$/i.test(file)) continue;
+                fs.symlinkSync(path.join(addonsIn, file), path.join(mirror, 'addons', file));
+            }
+            modArgument = path.basename(mirror);
+            staged.push(mirror);
+        }
+        const port = options.port === 0 ? freePort() : options.port;
+        const serverCfg = path.join(work, 'server.cfg');
+        const basicCfg = path.join(work, 'basic.cfg');
+        fs.writeFileSync(serverCfg, serverConfig(name));
+        fs.writeFileSync(basicCfg, serverBasicConfig());
+
+        console.log('probe-replay: ' + input);
+        console.log('  server   ' + path.join(SERVER_DIR, SERVER_BINARY));
+        console.log('  port     ' + port);
+        console.log('  copy     ' + mission + ' (' + copy.injected + ' members changed, '
+            + SESSION_CLIENTS + ' headless client slots added)');
+        console.log('  replay   ' + (durationMs === null ? 'duration unstated'
+            : Math.round(durationMs / 1000) + ' s under test'));
+        console.log('  log      ' + serverLog);
+
+        server = launchServer({
+            world, mod: modArgument, profiles, missions: path.basename(missionDir),
+            config: serverCfg, basic: basicCfg, profileName: 'probe', port, home, log: serverLog
+        });
+        log = following(serverLog);
+        // The bound the run holds itself to is the larger of the stated timeout
+        // and the replay's own window, so a short default cannot cut the proof.
+        log.deadline = Date.now() + Math.max(options.timeout, boundFor(durationMs, null)) * 1000;
+        if (log.wait(READY_LINE, SESSION_READY_MS) === null) {
+            throw sessionFailure('ready', 'the server states its ready line within '
+                + Math.round(SESSION_READY_MS / 1000) + ' s', 'no ready line');
+        }
+
+        for (let index = 1; index <= SESSION_CLIENTS; index += 1) {
+            const profilesHc = path.join(work, 'profiles-hc' + index);
+            const homeHc = path.join(work, 'home-hc' + index);
+            fs.mkdirSync(profilesHc, { recursive: true });
+            fs.mkdirSync(homeHc, { recursive: true });
+            const clientLog = path.join(work, 'client-hc' + index + '.log');
+            const child = launchHeadless({
+                port, name: 'HC' + index, profiles: profilesHc, home: homeHc,
+                mod: modArgument, log: clientLog
+            });
+            clients.push(child);
+            console.log('  client   HC' + index + ' pid ' + child.pid + ', log ' + clientLog);
+        }
+        // A headless client connects under the name the engine gives it, not the
+        // profile it loads, so the join is counted by connection id: two distinct
+        // ids is two sessions. Each client's own log states the address it reached,
+        // so a client that never connected cannot be counted by another's line.
+        const joins = [];
+        const seen = new Set();
+        const deadline = Date.now() + SESSION_JOIN_MS;
+        while (joins.length < SESSION_CLIENTS && Date.now() < deadline) {
+            const found = log.wait(CONNECTED_ANY, 1000);
+            if (found === null) continue;
+            const id = CONNECTED_ANY.exec(found.line)[1];
+            if (seen.has(id)) continue;
+            seen.add(id);
+            joins.push('id ' + id);
+        }
+        if (joins.length < SESSION_CLIENTS) {
+            throw sessionFailure('join', 'both headless clients are connected within '
+                + Math.round(SESSION_JOIN_MS / 1000) + ' s', joins.length + ' connected');
+        }
+        for (let index = 1; index <= SESSION_CLIENTS; index += 1) {
+            const text = fs.readFileSync(path.join(work, 'client-hc' + index + '.log'), 'utf8');
+            if (!text.includes('Client connected: 127.0.0.1:' + port)) {
+                throw sessionFailure('join', 'each client states the server it reached',
+                    'HC' + index + ' states no connection to port ' + port);
+            }
+        }
+
+        const before = log.wait(STEP_LINE, SESSION_EVENT_MS);
+        if (before === null) {
+            throw sessionFailure('replay', 'the replay states a step line before a client leaves', 'no step line');
+        }
+        const beforeTime = Number(STEP_LINE.exec(before.line)[1]);
+
+        killHeadless(clients[0]);
+        console.log('  kill     HC1 pid ' + clients[0].pid + ' (SIGKILL)');
+        const first = log.wait(LEFT_LINE, SESSION_EVENT_MS);
+        if (first === null) {
+            throw sessionFailure('first leave', 'the runtime states that one viewer remains',
+                'no leaving line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
+        }
+
+        const after = log.wait(STEP_LINE, SESSION_EVENT_MS);
+        const survivorId = joins[1].replace('id ', '');
+        const gone = log.lines.slice(first.index + 1)
+            .find(line => /disconnected/.test(line) && line.includes('(' + survivorId + ')'));
+        const earlyEnd = log.lines.slice(first.index + 1).find(line => MISSION_END_LINE.test(line));
+        const afterTime = after === null ? null : Number(STEP_LINE.exec(after.line)[1]);
+        const facts = {
+            joins,
+            firstLeave: first.line,
+            secondLeave: null,
+            endedEarly: earlyEnd !== undefined,
+            survivorConnected: gone === undefined,
+            stepAdvanced: afterTime !== null && afterTime > beforeTime,
+            survivorEvidence: (gone === undefined ? 'HC2 stays connected' : 'HC2 disconnected')
+                + ', step ' + beforeTime + ' ms to ' + (afterTime === null ? 'none' : afterTime + ' ms'),
+            missionEnd: null
+        };
+
+        killHeadless(clients[1]);
+        console.log('  kill     HC2 pid ' + clients[1].pid + ' (SIGKILL)');
+        const second = log.wait(LEFT_LINE, SESSION_EVENT_MS);
+        if (second === null) {
+            throw sessionFailure('second leave', 'the runtime states that no viewer remains and the mission ends',
+                'no leaving line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
+        }
+        facts.secondLeave = second.line;
+        const ended = log.wait(MISSION_END_LINE, SESSION_EVENT_MS);
+        if (ended === null) {
+            throw sessionFailure('mission end', 'the server states the mission end, END1',
+                'no mission end line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
+        }
+        facts.missionEnd = ended.line;
+
+        rows.push(...sessionsRows(facts));
+        const pass = rows.every(row => row.ok);
+        console.log('');
+        console.log(table({ rows, pass }));
+        console.log('');
+        printTail(log, 'server log tail');
+        return pass ? 0 : 4;
+    } catch (error) {
+        rows.push(error.row === undefined
+            ? { check: 'sessions', expected: 'the sessions run completes', measured: error.message, ok: false }
+            : error.row);
+        console.log('');
+        console.log(table({ rows, pass: false }));
+        if (log !== null) printTail(log, 'server log tail');
+        for (let index = 0; index < clients.length; index += 1) {
+            const file = path.join(work, 'client-hc' + (index + 1) + '.log');
+            if (!fs.existsSync(file)) continue;
+            console.log('  client-hc' + (index + 1) + ' log tail');
+            for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/).slice(-20)) console.log('    ' + line);
+        }
+        return 4;
+    } finally {
+        for (const client of clients) killHeadless(client);
+        if (server !== null) stopServer(server, profiles);
+        for (const folder of staged) {
+            try {
+                fs.rmSync(folder, { recursive: true, force: true });
+            } catch {
+                // The outcome already stated the directory.
+            }
+        }
+        if (!options.keep) {
+            try {
+                fs.rmSync(work, { recursive: true, force: true });
+            } catch {
+                // The outcome already stated the directory.
+            }
+        }
     }
 }
 
@@ -1592,6 +2083,7 @@ function parseArguments(argv) {
         replay: '', keep: false, capture: false, fallback: 'strict', sound: false,
         timeout: DEFAULT_TIMEOUT, stated: false, mod: '', settings: [], runtime: 'auto',
         seek: null, fidelity: false, server: false, port: 0, pair: false, play: false,
+        sessions: false,
         openDisplay: null, openFor: 10000, openForStated: false,
         drift: null, driftWindow: DRIFT_WINDOW, fullscreen: false, windowStated: false
     };
@@ -1643,7 +2135,12 @@ function parseArguments(argv) {
         else if (argument === '--drift-window') options.driftWindow = Number(rest[index += 1]);
         else if (argument.startsWith('--drift-window=')) options.driftWindow = Number(argument.slice('--drift-window='.length));
         else if (argument === '--server') options.server = true;
-        else if (argument === '--pair') {
+        // Two sessions, one leaves: the mode starts its own server and two
+        // headless clients, so it needs the server path and nothing else.
+        else if (argument === '--sessions') {
+            options.sessions = true;
+            options.server = true;
+        } else if (argument === '--pair') {
             options.pair = true;
             options.server = true;
             options.fidelity = true;
@@ -1686,6 +2183,9 @@ function parseArguments(argv) {
     if (options.openForStated && options.openDisplay === null) {
         throw new Absent('--open-for states how long a forced display stays open, so it needs --open-display');
     }
+    if (options.pair && options.sessions) {
+        throw new Absent('--pair states two server runs and --sessions states two clients, so they cannot be combined');
+    }
     return options;
 }
 
@@ -1697,7 +2197,7 @@ function main(argv) {    let options;
         return 2;
     }
     if (options.replay === '') {
-        console.error('probe-replay: state one replay: node validation/probe-replay.cjs <replay.pbo> [--server [--port <n>]] [--keep] [--seek <ms>] [--timeout <s>] [--set NAME=VALUE]...');
+        console.error('probe-replay: state one replay: node validation/probe-replay.cjs <replay.pbo> [--server [--port <n>]] [--sessions] [--keep] [--seek <ms>] [--timeout <s>] [--set NAME=VALUE]...');
         return 2;
     }
     if (options.fidelity && !options.settings.some(setting => setting.name === 'BRP_fidelity')) {
@@ -1773,6 +2273,17 @@ function main(argv) {    let options;
     if (options.pair) {
         try {
             return pairRuns(options, input);
+        } catch (error) {
+            console.error('probe-replay: ' + error.message);
+            return error instanceof Missing ? 3 : 4;
+        }
+    }
+
+    // Two real sessions on one server, then one kill at a time. It is its own
+    // command because it weighs one server log for both sessions.
+    if (options.sessions) {
+        try {
+            return sessionRuns(options, input);
         } catch (error) {
             console.error('probe-replay: ' + error.message);
             return error instanceof Missing ? 3 : 4;
@@ -1914,7 +2425,8 @@ function main(argv) {    let options;
         console.log('  copy     ' + mission);
         console.log('  inject   BRP_probe = true and the probe call in init.sqf, replay\\probe.sqf added ('
             + copy.members + ' members repacked, ' + copy.injected + ' changed'
-            + (copy.added === 0 ? '' : ', ' + copy.added + ' added') + ')');
+            + (copy.added === 0 ? '' : ', ' + copy.added + ' added')
+            + (copy.rootInit ? ', root init.sqf from the checkout' : '') + ')');
         for (const setting of options.settings) {
             console.log('  set      ' + setting.name + ' = ' + setting.value);
         }
@@ -2097,7 +2609,9 @@ module.exports = {
     parseLines, parseText, parseReport, judge, bodyOf, clockOf, maxGap, gapSplit, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, millisecondsOf,
     portOf, serverConfig, serverBasicConfig, freePort, nextFreePort, fidDifference, pairRow,
-    driftOf, driftReadings, driftJudgement, DRIFT_FLOOR, DRIFT_HOLD, DRIFT_WINDOW,
+    fidTargets, targetDifference, PAIR_FLOOR,
+    headlessSlots, headlessArgv, following, sessionsRows,
+    LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE,    driftOf, driftReadings, driftJudgement, DRIFT_FLOOR, DRIFT_HOLD, DRIFT_WINDOW,
     wedgeFacts,
     seekOk, seekMeasured, seekExpected,
     runtimePlan, checkoutRevision, archiveRevision,

@@ -88,6 +88,11 @@ BRP_fnc_placeActor={
             };
         };
     };
+    // The placement target is the value this function computed, before the engine
+    // blends or collides the object. A pair run compares it between two servers:
+    // it is pure arithmetic on recorded data, so two runs of one replay must state
+    // it identically. Gated, because a normal replay has no reader for it.
+    if ((missionNamespace getVariable ["BRP_fidelityTarget",false]) isEqualTo true) then {_o setVariable ["BRP_placeTarget",+_pos];};
     if (_o isKindOf "CAManBase") then {
         // A swimmer keeps the engine's current height: this write is then
         // horizontal only, and buoyancy is free to hold the body on the water

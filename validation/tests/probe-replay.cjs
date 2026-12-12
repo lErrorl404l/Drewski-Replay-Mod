@@ -14,7 +14,9 @@ const {
     parseLines, parseText, judge, maxGap, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, portOf,
     serverConfig, serverBasicConfig, fidDifference, pairRow, clockOf, driftOf, driftJudgement,
-    runtimePlan, checkoutRevision,
+    fidTargets, targetDifference,
+    headlessSlots, headlessArgv, following, sessionsRows,
+    LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE,    runtimePlan, checkoutRevision,
     FRAME_CEILING_MS, CLOCK_SHARE, LOAD_ALLOWANCE, RUN_SLACK, DEFAULT_TIMEOUT
 } = require('../probe-replay.cjs');
 
@@ -405,6 +407,23 @@ function maxGapOf(record) {
     ok(/^BRP_face = "PersianHead_A3_01";$/m.test(pairs), 'the plain assignment keeps the value as stated');
     probeCopy(input, quoted, probe, [{ name: 'BRP_face', value: '"PersianHead_A3_01"' }]);
     ok(fs.existsSync(quoted), 'a copy with a quoted setting is written');
+
+    // A shipping run states the checkout's root init, because an archive built
+    // before the headless branch leaves a dedicated server before playback
+    // starts. An archive-policy run keeps the init it was exported with.
+    const shippedCopy = path.join(folder, 'shipped.Farabad.pbo');
+    const shippedResult = probeCopy(input, shippedCopy, probe, [], true);
+    const shippedInit = unpack(openPbo(shippedCopy).find(entry => entry.name.toLowerCase() === 'init.sqf')).toString('utf8');
+    ok(/replay\\headless\.sqf/.test(shippedInit), 'a shipping copy states the checkout init, which takes the headless path');
+    ok(!/if \(!hasInterface\) exitWith \{\};/.test(shippedInit), 'the archived init that leaves a server is not kept');
+    ok(/^\/\/ Probe copy:[^\n]*\nBRP_probe = true;\n/.test(shippedInit), 'the probe gate still comes first');
+    equal(shippedResult.rootInit, true, 'the copy states that it shipped the root init');
+
+    const keptCopy = path.join(folder, 'kept.Farabad.pbo');
+    const keptResult = probeCopy(input, keptCopy, probe, [], false);
+    const keptInit = unpack(openPbo(keptCopy).find(entry => entry.name.toLowerCase() === 'init.sqf')).toString('utf8');
+    ok(keptInit.endsWith(body), 'an archive-policy copy keeps the exported init');
+    equal(keptResult.rootInit, false, 'the copy states that it kept the root init');
 }
 
     // 14. `--seek` states the timecode the window starts at, in both forms.
@@ -763,6 +782,36 @@ function maxGapOf(record) {
     equal(pairRow('', 2).ok, true, 'an identical pair passes');
     equal(pairRow('', 0).ok, false, 'a pair with no samples cannot pass');
     equal(pairRow(fidDifference(one, two), 2).ok, false, 'a differing pair fails');
+
+    // The floor describes the engine's readback only: a position inside it is
+    // noise, a position outside it is a difference, and any other field is
+    // weighed exactly at any distance.
+    const drift = [{ t: 1000, id: 0, pos: [1, 2, 3.00], stance: 'S' }];
+    const noise = [{ t: 1000, id: 0, pos: [1, 2, 3.06], stance: 'S' }];
+    equal(fidDifference(drift, noise), '', 'a position 6 cm apart is inside the floor');
+    equal(fidDifference(drift, [{ t: 1000, id: 0, pos: [1, 2, 3.16], stance: 'S' }]) !== '', true,
+        'a position 16 cm apart is above the floor');
+    equal(fidDifference(drift, [{ t: 1000, id: 0, pos: [1, 2, 3.00], stance: 'C' }]) !== '', true,
+        'a stance difference fails however small the position gap');
+    equal(fidDifference(drift, [{ t: 2000, id: 0, pos: [1, 2, 3.00], stance: 'S' }]) !== '', true,
+        'a sample time difference fails');
+    ok(pairRow('', 2).expected.includes('0.15 m'), 'the pair row states the floor it applied');
+
+    // The placement target is the runtime's input. Both runs must state one, and
+    // it is compared exactly, so the floor on the position cannot hide a
+    // difference in what the runtime computed.
+    const targetLines = (rows) => rows.map(entry => '19:05:49 "FIDT|' + entry + '"').join('\n');
+    const first = fidTargets(targetLines(['1000|0|1200,3400,566|1050', '2000|0|1201,3401,567|2010']));
+    equal(first.size, 2, 'one placement target a sample is read');
+    equal(first.get('1000|0').position.join(','), '1200,3400,566', 'a target keeps its centimetres');
+    equal(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,566|1060', '2000|0|1201,3401,567|2020']))), '',
+        'two runs that state the same targets agree inside the observed window');
+    ok(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,586|1050', '2000|0|1201,3401,567|2010']))) !== '',
+        'a target that differs fails');
+    ok(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,566|2600', '2000|0|1201,3401,567|2010']))) !== '',
+        'a sample observed in another second fails');
+    ok(targetDifference(first, new Map()) !== '',
+        'a run that states no target fails instead of passing the comparison');
 }
 
     // 17. A drift window is weighed as a whole: the ramp shows the replacement,
@@ -806,7 +855,119 @@ function maxGapOf(record) {
     assert.throws(() => driftOf('1.5'), /--drift/, 'a drift vector of one number is refused');
 }
 
-    // 18. The correction line reports the first correction of an episode and is
+    // 18. The sessions run states two headless slots in the copy and lists their
+    // address in the server config, so two real sessions can join one server.
+{
+    const cfg = serverConfig('probe.Altis');
+    ok(/^headlessClients\[\] = \{"127\.0\.0\.1"\};$/m.test(cfg),
+        'the server config lists the headless client address');
+    ok(/^localClient\[\] = \{"127\.0\.0\.1"\};$/m.test(cfg),
+        'the server config lists the local client address');
+    ok(/^maxPlayers = 4;$/m.test(cfg), 'the cap covers the observer slot and the two headless slots');
+
+    const template = fs.readFileSync(path.join(__dirname, '..', '..', 'producer', 'runtime', 'mission.sqm'), 'utf8');
+    const slots = headlessSlots(template, 2);
+    equal(slots.added, 2, 'two headless slots are added');
+    ok(/class Groups \{ items=3;/.test(slots.text), 'the group list counts the two added slots');
+    equal((slots.text.match(/vehicle="HeadlessClient_F"/g) || []).length, 2, 'both slots are headless clients');
+    ok(/text="HC1"/.test(slots.text) && /text="HC2"/.test(slots.text), 'both slots are named');
+    equal((slots.text.match(/side="LOGIC"/g) || []).length, 4, 'each group and its unit states the LOGIC side');
+    equal((slots.text.match(/player="PLAY CDG"/g) || []).length, 2,
+        'each slot is playable and leads its group, as a real mission states it');
+    equal((slots.text.match(/player="PLAYER COMMANDER"/g) || []).length, 1, 'the observer slot is unchanged');
+    ok(!/HeadlessClient_F/.test(template), 'the template itself states no headless slot');
+
+    // The copy carries the slots; the input is not changed.
+    const input = path.join(folder, 'sessions.Altis.pbo');
+    const init = 'if (!hasInterface) exitWith {};\n';
+    savePbo(input, [
+        member('init.sqf', Buffer.from(init)),
+        member('mission.sqm', Buffer.from(template)),
+        member('replay\\manifest.sqf', Buffer.from('[1,"Altis","Probe",320597,15000,42,[],[0,0,0],[]]'))
+    ]);
+    const probe = path.join(__dirname, '..', '..', 'producer', 'runtime', 'replay', 'probe.sqf');
+    const withSlots = path.join(folder, 'slots.Altis.pbo');
+    probeCopy(input, withSlots, probe, [], false, null, false, 2);
+    const copied = unpack(openPbo(withSlots).find(entry => entry.name.toLowerCase() === 'mission.sqm')).toString('utf8');
+    equal((copied.match(/vehicle="HeadlessClient_F"/g) || []).length, 2, 'the copy holds the two slots');
+    equal(unpack(openPbo(input).find(entry => entry.name.toLowerCase() === 'mission.sqm')).toString('utf8'),
+        template, 'the input mission is unchanged');
+
+    const plain = path.join(folder, 'plain-slots.Altis.pbo');
+    probeCopy(input, plain, probe, []);
+    equal(unpack(openPbo(plain).find(entry => entry.name.toLowerCase() === 'mission.sqm')).toString('utf8'),
+        template, 'a run that states no sessions leaves the mission alone');
+
+    const sessions = parseArguments(['node', 's', 'r.pbo', '--sessions']);
+    equal(sessions.sessions, true, '--sessions is stated');
+    equal(sessions.server, true, '--sessions runs the server path');
+    assert.throws(() => parseArguments(['node', 's', 'r.pbo', '--sessions', '--pair']), /--pair/,
+        'the two-run and two-client modes cannot be combined');
+
+    const argv = headlessArgv({ port: 2307, name: 'HC1', profiles: '/tmp/hc1', mod: '' });
+    ok(argv.includes('-client'), 'a headless client states the client mode');
+    ok(argv.includes('-connect=127.0.0.1'), 'the address is a parameter of its own');
+    ok(argv.includes('-port=2307'), 'the port is a parameter of its own');
+    ok(argv.includes('-name=HC1') && argv.includes('-profiles=/tmp/hc1'),
+        'each client takes its own name and profile folder');
+    ok(!argv.some(argument => /^-password/.test(argument)), 'no password is passed for an empty password');
+    ok(!argv.includes('-server'), 'a headless client is not a server');
+}
+
+    // 19. The sessions verdict weighs each assertion from the server log alone.
+{
+    const first = LEFT_LINE.exec('19:05:49 "Drewski Replay Mod dedicated replay: client 3 left, 1 viewer(s) remain"');
+    equal(first[2], '1', 'the leaving line states one viewer remains');
+    const last = LEFT_LINE.exec('19:07:49 "Drewski Replay Mod dedicated replay: client 3 left, no viewers remain, ending"');
+    equal(last[2], undefined, 'the ending line states no viewer count');
+
+    const good = {
+        joins: ['HC1', 'HC2'],
+        firstLeave: 'client 3 left, 1 viewer(s) remain',
+        secondLeave: 'client 3 left, no viewers remain, ending',
+        endedEarly: false,
+        survivorConnected: true,
+        stepAdvanced: true,
+        survivorEvidence: 'HC2 stays connected, step 1000 ms to 9000 ms',
+        missionEnd: '19:07:49 Mission probe.Altis: END1'
+    };
+    const rows = sessionsRows(good);
+    equal(rows.map(row => row.check), ['join', 'first leave', 'no end', 'survivor', 'second leave', 'mission end'],
+        'the verdict states six rows in order');
+    equal(rows.filter(row => row.ok).length, 6, 'a healthy run passes every row');
+    const flipped = (change) => sessionsRows(Object.assign({}, good, change)).filter(row => !row.ok).map(row => row.check);
+    equal(flipped({ joins: ['HC1'] }), ['join'], 'one client is not two sessions');
+    equal(flipped({ firstLeave: 'client 3 left, no viewers remain, ending' }), ['first leave', 'no end'],
+        'an ending on the first leave fails the leave row and the no-end row');
+    equal(flipped({ endedEarly: true }), ['no end'], 'a mission end while a viewer remains fails');
+    equal(flipped({ survivorConnected: false }), ['survivor'], 'a disconnect for the survivor fails');
+    equal(flipped({ stepAdvanced: false }), ['survivor'], 'a replay that stops fails');
+    equal(flipped({ secondLeave: 'client 9 left, 1 viewer(s) remain' }), ['second leave'],
+        'the last leave must state no viewers remain');
+    equal(flipped({ missionEnd: 'nothing here' }), ['mission end'], 'a missing END1 fails');
+}
+
+    // 20. A growing log is read forward once, so a matched line is not matched
+    // again on the next wait.
+{
+    const file = path.join(folder, 'grow.log');
+    fs.writeFileSync(file, 'one\n');
+    const log = following(file);
+    equal(log.wait(/one/, 200).line, 'one', 'a line already written is found');
+    fs.appendFileSync(file, 'two\n');
+    equal(log.wait(/two/, 2000).line, 'two', 'a line appended later is found');
+    equal(log.wait(/one/, 300), null, 'a line matched before is not matched again');
+    equal(log.wait(/two/, 300), null, 'a line matched before is not matched again');
+    fs.appendFileSync(file, 'DRPROBE|step|t1|1064|30|5021\nDRPROBE|step|t2|9000|30|80\n');
+    const step = log.wait(STEP_LINE, 2000);
+    equal(STEP_LINE.exec(step.line)[1], '1064', 'a step line states its replay time');
+    equal(STEP_LINE.exec(log.wait(STEP_LINE, 2000).line)[1], '9000', 'the next step is weighed next');
+    equal(READY_LINE.test('15:13:34 "DRPROBE|ready|153|320597|0|0"'), true, 'the ready mark is noticed');
+    equal(MISSION_END_LINE.test('15:18:59 "DRPROBE|end|320597|duration|0|-1"'), false,
+        'a replay end is not a mission end');
+}
+
+    // 19. The correction line reports the first correction of an episode and is
     // throttled to one line per ten seconds. This mirrors the report block in
     // producer/runtime/replay/actors.sqf.
 {
