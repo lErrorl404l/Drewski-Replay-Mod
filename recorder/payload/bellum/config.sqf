@@ -3,10 +3,10 @@ BAR_recordFlight = missionNamespace getVariable ["BAR_recordFlight",true];
 BAR_browserExport = missionNamespace getVariable ["BAR_browserExport", false];
 // Override in init.sqf BEFORE starting bellum/init.sqf. No client addon required.
 BAR_interval = missionNamespace getVariable ["BAR_interval", 0.5];
-// Browser snapshots keep their existing rate. Rich owner-local transforms target 10 Hz.
+// Browser snapshots keep their existing rate. Rich owner-local transforms target 20 Hz.
 BAR_recordReplayState = missionNamespace getVariable ["BAR_recordReplayState", true];
 BAR_recordBrowserSnapshots = BAR_browserExport || {!BAR_recordReplayState};
-BAR_replayInterval = (missionNamespace getVariable ["BAR_replayInterval", 0.1]) max 0.05 min 1;
+BAR_replayInterval = (missionNamespace getVariable ["BAR_replayInterval", 0.05]) max 0.05 min 1;
 BAR_replayEquipmentInterval = (missionNamespace getVariable ["BAR_replayEquipmentInterval", 2]) max 0.5;
 BAR_replayQueueLimit = (missionNamespace getVariable ["BAR_replayQueueLimit", 32768]) max 128 min 65536;
 BAR_replayRateLimit = (missionNamespace getVariable ["BAR_replayRateLimit", 20000]) max 100 min 40000;

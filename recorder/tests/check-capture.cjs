@@ -13,7 +13,7 @@ const [, ace, soldierId, soldierClass, vehicleId, vehicleClass] = actors;
 const capabilities = Array.from(log.matchAll(/DREWSKI_CAPTURE_CAPS\|v2\|game=(\d+)\|build=(\d+)\|tickMs=(\d+)\|writer=(\w+)/g));
 assert.equal(capabilities.length, 1, 'Expected one startup record in this single-round RPT');
 const [,game,build,tickMs,writer] = capabilities[0];
-assert.equal(Number(tickMs),100);
+assert.equal(Number(tickMs),50);
 assert.equal(writer,'rpt');
 const decoded = zlib.gunzipSync(fs.readFileSync(archive)).toString('utf8').trim().split(/\r?\n/).map(JSON.parse);
 if (log.includes('DRQA_LONG_SHOT|')) {
@@ -25,7 +25,7 @@ if (log.includes('DRQA_LONG_SHOT|')) {
     assert.ok(log.includes('""sx""') && shot,'Long shot did not survive the compact RPT writer');
     assert.deepEqual(shot.slice(4),[12000,12500,150,0,100,0,-1,...packed]);
 }
-assert.equal(decoded.find(row => row[0] === 'replaySchema')[2], 0.1);
+assert.equal(decoded.find(row => row[0] === 'replaySchema')[2], 0.05);
 const records = decoded.filter(row => row[0] === 'rs');
 const revisions = new Map();
 for (const [tag, ms, id, owner, revision, kind, index, count, bytes] of records) {
