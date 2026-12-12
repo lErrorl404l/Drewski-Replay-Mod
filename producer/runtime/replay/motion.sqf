@@ -1,24 +1,16 @@
 // Replay-time interpolation, independent of capture and display frame rates.
+// Playback reads the recorded chord between the two motion samples: the
+// recording is already smooth, so the only thing an ease can add is a departure
+// from it. A cubic Hermite once joined the samples using each endpoint's
+// recorded velocity as its tangent. It met the samples, but between them it left
+// the body off its own path, first one side then the other, by up to 9.6 percent
+// of the tangent travel that disagreed with the chord, and a seek restarted that
+// departure. The viewer line states the distance that remains, in metres.
 BRP_fnc_smoothPosition={
     params ["_a","_b","_f","_gap",["_slot",3]];
     private _p0=_a select _slot; private _p1=_b select _slot;
     if (_gap<=0 || {_gap>2000} || {_p0 isEqualTo _p1}) exitWith {+_p0};
-    private _dt=_gap/1000;
-    private _v0=_a select 6; private _v1=_b select 6;
-    private _f2=_f*_f; private _f3=_f2*_f;
-    private _out=[];
-    for "_axis" from 0 to 2 do {
-        private _x0=_p0 select _axis; private _x1=_p1 select _axis;
-        private _slope=(_x1-_x0)/_dt;
-        // Limit tangents at stops/reversals; do not invent excursions between samples.
-        private _m0=(_v0 select _axis); private _m1=(_v1 select _axis);
-        if (_m0*_slope<=0) then {_m0=0;}; if (_m1*_slope<=0) then {_m1=0;};
-        private _limit=3*abs _slope;
-        _m0=(_m0 max (-_limit)) min _limit; _m1=(_m1 max (-_limit)) min _limit;
-        private _value=_x0+((-2*_f3+3*_f2)*(_x1-_x0)+(_f3-2*_f2+_f)*_dt*_m0+(_f3-_f2)*_dt*_m1);
-        _out pushBack ((_value max (_x0 min _x1)) min (_x0 max _x1));
-    };
-    _out
+    _p0 vectorAdd ((_p1 vectorDiff _p0) vectorMultiply (_f max 0 min 1))
 };
 BRP_fnc_placeActor={
     params ["_o","_a","_b","_f","_gap","_dir","_up"];
@@ -27,6 +19,18 @@ BRP_fnc_placeActor={
     private _curve=if (_o isKindOf "CAManBase") then {[]} else {_o getVariable ["BRP_vehiclePose",[]]};
     private _pos=if (count _curve==5) then {+(_curve select 0)} else {[_a,_b,_f,_gap,[3, 11] select (_world)] call BRP_fnc_smoothPosition};
     if (!_world) then {_pos=[_pos] call BRP_fnc_worldPosition;};
+    if (count _curve!=5) then {
+        // Distance between the pose this frame commits to and the recorded
+        // position at the same replay time. Placement is arithmetic on the
+        // recording, so a reader must see zero here. Measured before the legacy
+        // model-origin offset, which is a constant, not a lag.
+        private _slot=[3,11] select _world;
+        private _chord=(_a select _slot) vectorAdd (((_b select _slot) vectorDiff (_a select _slot)) vectorMultiply _f);
+        if (!_world) then {_chord=[_chord] call BRP_fnc_worldPosition;};
+        private _lag=vectorMagnitude (_pos vectorDiff _chord);
+        BRP_lagSum=BRP_lagSum+_lag; BRP_lagCount=BRP_lagCount+1; BRP_lagMax=BRP_lagMax max _lag;
+        BRP_smoothFSum=BRP_smoothFSum+_f; BRP_smoothGapSum=BRP_smoothGapSum+_gap;
+    };
     if ((!(_o isKindOf "CAManBase") && {!(_o getVariable ["BRP_nativePower",false])}) || {isNil {_o getVariable "BRP_originOffset"} && {!_world}}) then {_o setVectorDirAndUp [_dir,_up];};
     if (!_world) then {
         // Old captures lack model-origin coordinates. Keep one stable model-space

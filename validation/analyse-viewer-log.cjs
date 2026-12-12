@@ -85,6 +85,14 @@ function parse(text) {
         const viewer = line.match(VIEWER);
         if (viewer) {
             const sample = fields(viewer[1]);
+            // The pose lag is a pair on one field, so it is read as a pair rather
+            // than left to the single-number field reader.
+            const lag = viewer[1].match(/poseLagM=\[(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\]/);
+            if (lag) {
+                delete sample.poseLagM;
+                sample.poseLagMean = Number(lag[1]);
+                sample.poseLagMax = Number(lag[2]);
+            }
             if (Object.keys(sample).length === 0) result.skipped++;
             else result.viewer.push(sample);
             continue;
@@ -136,6 +144,13 @@ function summarise(result) {
     const pitch = result.viewer.filter(sample => 'pitchDrawPeakMs' in sample).map(sample => sample.pitchDrawPeakMs);
     if (pitch.length > 0) {
         out.push('  pitch draw peak ms: max ' + show(Math.max(...pitch)) + ', p95 ' + show(percent(pitch, 95)));
+    }
+
+    const lagMean = result.viewer.filter(sample => 'poseLagMean' in sample).map(sample => sample.poseLagMean);
+    const lagMax = result.viewer.filter(sample => 'poseLagMax' in sample).map(sample => sample.poseLagMax);
+    if (lagMean.length > 0) {
+        const mean = lagMean.reduce((sum, value) => sum + value, 0) / lagMean.length;
+        out.push('  pose lag m: mean ' + show(mean) + ', max ' + (lagMax.length > 0 ? show(Math.max(...lagMax)) : 'n/a'));
     }
 
     const active = result.viewer.filter(sample => 'active' in sample).map(sample => sample.active);
