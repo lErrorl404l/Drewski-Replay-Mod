@@ -60,6 +60,22 @@ BRP_fnc_zoomTimeline = {
     private _left=((call BRP_fnc_cursorTime)-_width/2) max 0 min ((BRP_duration-_width) max 0);
     BRP_window=[_left,(_left+_width) min (BRP_duration max 1)];
 };
+BRP_fnc_hintText = {"Tab menus | Space play | Arrows seek 15 s | M free camera | V night vision | H clean"};
+// One line of feedback in the clean view's hint row, restored after two seconds.
+// The controls dialog has its own readout, so a change made there needs no hint.
+BRP_fnc_uiHint = {
+    params ["_text"];
+    private _d=uiNamespace getVariable ["BRP_overlay",displayNull];
+    if (isNull _d) exitWith {};
+    private _c=_d displayCtrl 104;
+    if (isNull _c) exitWith {};
+    _c ctrlSetText _text;
+    [_c] spawn {
+        params ["_c"];
+        sleep 2;
+        if (!isNull _c) then {_c ctrlSetText (call BRP_fnc_hintText);};
+    };
+};
 BRP_fnc_buildHud = {
     params ["_display","_interactive"];
     // Every band position and font belongs to BRP_fnc_compactTimeline, which
@@ -98,7 +114,7 @@ BRP_fnc_buildHud = {
         ];
     } else {
         private _hint=_display ctrlCreate ["RscText",104];
-        _hint ctrlSetText "Tab menus | Space play | Arrows seek 15 s | M free camera | V night vision | H clean"; _hint ctrlSetTextColor [0.9,0.76,0.5,1];
+        _hint ctrlSetText (call BRP_fnc_hintText); _hint ctrlSetTextColor [0.9,0.76,0.5,1];
     };
     if (_interactive) then {
         private _smoothing=_display ctrlCreate ["RscCombo",117];
@@ -106,6 +122,18 @@ BRP_fnc_buildHud = {
         _smoothing lbSetCurSel BRP_vehicleFilterMode;
         _smoothing ctrlAddEventHandler ["LBSelChanged",{BRP_vehicleFilterMode=(_this select 1) max 0 min 3;}];
         _smoothing ctrlSetTooltip "Vehicle motion only. Higher smoothing adds lag and rounds turns. Shots and events keep their original times. Exact is the most faithful.";
+        // Mouse sensitivity, in the row the clean view uses for its hint. It
+        // scales the look and the orbit pan and tilt together.
+        private _sensLabel=_display ctrlCreate ["RscText",118];
+        private _sensDown=_display ctrlCreate ["RscButton",119]; _sensDown ctrlSetText "-";
+        private _sensUp=_display ctrlCreate ["RscButton",120]; _sensUp ctrlSetText "+";
+        _sensLabel ctrlSetText (call BRP_fnc_sensitivityText);
+        _sensLabel ctrlSetTextColor [0.7,0.88,0.89,1];
+        _sensLabel ctrlSetTooltip "Scales the mouse look and the orbit pan and tilt together, so their proportion does not change. [ and ] change it with the dialog closed.";
+        _sensDown ctrlSetTooltip "Less sensitive";
+        _sensUp ctrlSetTooltip "More sensitive";
+        _sensDown ctrlAddEventHandler ["ButtonClick",{[-0.1] call BRP_fnc_adjustSensitivity;}];
+        _sensUp ctrlAddEventHandler ["ButtonClick",{[0.1] call BRP_fnc_adjustSensitivity;}];
     };
     [_display,_interactive] call BRP_fnc_compactTimeline;
 };

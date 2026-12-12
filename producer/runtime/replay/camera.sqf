@@ -5,6 +5,33 @@ BRP_camPos=BRP_origin vectorAdd [0,-35,20]; BRP_velocity=[0,0,0];
 BRP_yaw=0; BRP_pitch=-25; BRP_yawTarget=0; BRP_pitchTarget=-25;
 BRP_speed=15; BRP_fov=0.75; BRP_fovTarget=0.75; BRP_acceleration=0.4; BRP_smoothing=0.18; BRP_wheelMode=1;
 BRP_anchor=[]; BRP_anchorDistance=30; BRP_followLast=[];
+// Mouse sensitivity scales the look and the orbit pan and tilt together, so one
+// number keeps their proportion. It lives in the profile, because Arma keeps its
+// own mouse sensitivity in an engine input setting that no script can read.
+BRP_sensMin=0.1; BRP_sensMax=3.0;
+BRP_mouseSensitivity=((profileNamespace getVariable ["BRP_mouseSensitivity",1]) max BRP_sensMin min BRP_sensMax);
+BRP_fnc_sensitivityTenths={round (BRP_mouseSensitivity*10)};
+BRP_fnc_sensitivityText={
+    private _t=call BRP_fnc_sensitivityTenths;
+    format ["Mouse sensitivity %1.%2x",floor (_t/10),_t mod 10]
+};
+BRP_fnc_setSensitivity = {
+    params ["_value"];
+    private _t=round (_value*10);
+    _t=_t max round (BRP_sensMin*10) min round (BRP_sensMax*10);
+    BRP_mouseSensitivity=_t/10;
+    profileNamespace setVariable ["BRP_mouseSensitivity",BRP_mouseSensitivity];
+    saveProfileNamespace;
+    // The controls dialog states the value twice: its readout, and the clean
+    // view's hint row when the dialog is closed.
+    private _controls=uiNamespace getVariable ["BRP_controls",displayNull];
+    if (!isNull _controls) then {
+        private _readout=_controls displayCtrl 118;
+        if (!isNull _readout) then {_readout ctrlSetText (call BRP_fnc_sensitivityText);};
+    };
+    [call BRP_fnc_sensitivityText] call BRP_fnc_uiHint;
+};
+BRP_fnc_adjustSensitivity = {params ["_step"]; [BRP_mouseSensitivity+_step] call BRP_fnc_setSensitivity;};
 BRP_fnc_wheel = {
     params ["_amount"];
     if (DRC_mode=="gun" && {BRP_wheelMode==1}) exitWith {DRC_gunSpeed=(DRC_gunSpeed*exp (_amount*0.12)) max 0.03 min 4};
@@ -81,9 +108,11 @@ BRP_fnc_keyDown = {
             };
             case 203: {[(call BRP_fnc_cursorTime)-15000] call BRP_fnc_seek;};
             case 205: {[(call BRP_fnc_cursorTime)+15000] call BRP_fnc_seek;};
+            case 26: {[-0.1] call BRP_fnc_adjustSensitivity;};
+            case 27: {[0.1] call BRP_fnc_adjustSensitivity;};
         };
     };
-    _key in [67,68,19,47,50,35,15,57,2,3,4,5,33,46,203,205,17,30,31,32,16,44,42]
+    _key in [67,68,19,47,50,35,15,57,2,3,4,5,33,46,203,205,17,30,31,32,16,44,42,26,27]
 };
 BRP_fnc_keyUp = {params ["_display","_key"]; BRP_keys deleteAt _key; false};
 (findDisplay 46) displayAddEventHandler ["KeyDown",{_this call BRP_fnc_keyDown}];
@@ -91,12 +120,12 @@ BRP_fnc_keyUp = {params ["_display","_key"]; BRP_keys deleteAt _key; false};
 (findDisplay 46) displayAddEventHandler ["MouseMoving",{
     if (!BRP_cursor && {!BRS_on} && {!BRD_on} && {isGameFocused}) then {
         if (DRC_mode in ["gun","vehicle","helmet"]) exitWith {
-            DRC_panTarget=(DRC_panTarget+(_this select 1)*0.45) mod 360;
-            DRC_tiltTarget=(DRC_tiltTarget-(_this select 2)*0.45*([1,-1] select reversedMouseY)) max -88 min 88;
+            DRC_panTarget=(DRC_panTarget+(_this select 1)*0.45*BRP_mouseSensitivity) mod 360;
+            DRC_tiltTarget=(DRC_tiltTarget-(_this select 2)*0.45*BRP_mouseSensitivity*([1,-1] select reversedMouseY)) max -88 min 88;
         };
-        BRP_yawTarget=BRP_yawTarget+(_this select 1)*0.5;
+        BRP_yawTarget=BRP_yawTarget+(_this select 1)*0.5*BRP_mouseSensitivity;
         private _dy=(_this select 2)*(if (reversedMouseY) then {-1} else {1});
-        BRP_pitchTarget=(BRP_pitchTarget-_dy*0.5) max -89 min 89;
+        BRP_pitchTarget=(BRP_pitchTarget-_dy*0.5*BRP_mouseSensitivity) max -89 min 89;
     };
 }];
 (findDisplay 46) displayAddEventHandler ["MouseZChanged",{if (!BRP_cursor && {!BRS_on} && {!BRD_on}) then {[_this select 1] call BRP_fnc_wheel;};}];
