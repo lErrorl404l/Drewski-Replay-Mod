@@ -89,7 +89,7 @@ command is documented there.
 
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
-| 26 (2) | A swimming body plays an `Aswm*` move, so `animationState` contains `aswm`. | `animationState` is the engine query and is already used. Checked alternatives: `stance` returns `"UNDEFINED"` "for example, swimming", but also for a falling or dead body, so it is not equivalent. `surfaceIsWater` tests the ground under a position, not the body. `underwater` is true only when fully submerged and is documented as unreliable for men. `swimInDepth` is a setter. | Keep: the engine supplies no swim predicate, and the move name is the engine's own statement of the pose. |
+| 26 (2) | A swimming body plays an `Aswm*` move, so `animationState` contains `aswm`. | `animationState` is the engine query. Checked alternatives: `stance` returns `"UNDEFINED"` "for example, swimming", but also for a falling or dead body, so it is not equivalent. `surfaceIsWater` tests the ground under a position, not the body. `underwater` is true only when fully submerged and is documented as unreliable for men. `swimInDepth` is a setter. | **Superseded**: PR #93 replaced the prefix test with a walk of `CfgMovesMaleSdr` and `CfgMovesFemaleSdr` for the states whose `file` sits in the swim folder, so config names the swim moves. This row is no longer hardcoded knowledge. |
 | 12, 19, 65, 91, 115 (1,6) | A 2 s gap is the longest bridgeable sample, and `CAManBase` separates men from vehicles. | `isKindOf` is the engine query; the gap is recording tolerance. | Keep. |
 | 55 (6) | Two frames means "placed recently". | `diag_frameNo` is the engine counter. | Keep. |
 | 80-84 (1,6) | The legacy path applies to `Car` with up-Z above 0.9, within 1.2 m of terrain and 0.2 m/s vertical. | This path is off for new captures (`BRP_legacyGroundSupport`). `getTerrainHeightASL` and `boundingBoxReal` are already the engine answers. | Keep. |
@@ -260,9 +260,9 @@ command is documented there.
   and the presentation constants in the lamp files. Each is a contract with
   an asset, not a fact config can answer, so each is deferred rather than
   replaced.
-- The one site the brief named as an example, the `aswm` swim test, stays:
-  the engine has no swim predicate, and `stance` is not equivalent because it
-  reports `UNDEFINED` for a falling body as well as a swimming one.
+- The one site the brief named as an example, the `aswm` swim test, was
+  resolved in PR #93: a walk of the male and female move trees for the states
+  whose `file` sits in the swim folder names the swim moves from config.
 
 ## Second pass: the eighteen deferred rows
 
