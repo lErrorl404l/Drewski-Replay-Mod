@@ -20,16 +20,25 @@ BRP_fnc_placeActor={
     private _pos=if (count _curve==5) then {+(_curve select 0)} else {[_a,_b,_f,_gap,[3, 11] select (_world)] call BRP_fnc_smoothPosition};
     if (!_world) then {_pos=[_pos] call BRP_fnc_worldPosition;};
     if (count _curve!=5) then {
-        // Distance between the pose this frame commits to and the recorded
-        // position at the same replay time. Placement is arithmetic on the
-        // recording, so a reader must see zero here. Measured before the legacy
-        // model-origin offset, which is a constant, not a lag.
+        // What this frame asked for: the distance from the pose it commits to the
+        // recorded position at the same replay time. Placement is arithmetic on
+        // the recording, so a reader must see zero here.
         private _slot=[3,11] select _world;
         private _chord=(_a select _slot) vectorAdd (((_b select _slot) vectorDiff (_a select _slot)) vectorMultiply _f);
         if (!_world) then {_chord=[_chord] call BRP_fnc_worldPosition;};
         private _lag=vectorMagnitude (_pos vectorDiff _chord);
         BRP_lagSum=BRP_lagSum+_lag; BRP_lagCount=BRP_lagCount+1; BRP_lagMax=BRP_lagMax max _lag;
         BRP_smoothFSum=BRP_smoothFSum+_f; BRP_smoothGapSum=BRP_smoothGapSum+_gap;
+    };
+    // What survived the engine: the gap between where the engine has the body
+    // when this placement starts and the recorded position the previous
+    // placement committed it to. The runtime writes every frame, so a body it
+    // did not place in the last two frames is left out; otherwise the whole
+    // recorded path would read as drift. Lag and drift stay separate numbers.
+    private _committed=_o getVariable ["BRP_placeLast",[]];
+    if (count _committed==3 && {(diag_frameNo-(_o getVariable ["BRP_placeFrame",-10]))<=2} && {simulationEnabled _o}) then {
+        private _drift=vectorMagnitude ((getPosWorld _o) vectorDiff _committed);
+        BRP_driftSum=BRP_driftSum+_drift; BRP_driftCount=BRP_driftCount+1; BRP_driftMax=BRP_driftMax max _drift;
     };
     if ((!(_o isKindOf "CAManBase") && {!(_o getVariable ["BRP_nativePower",false])}) || {isNil {_o getVariable "BRP_originOffset"} && {!_world}}) then {_o setVectorDirAndUp [_dir,_up];};
     if (!_world) then {
@@ -82,4 +91,6 @@ BRP_fnc_placeActor={
         diag_log format ["Drewski Replay Mod placement t=%1 class=%2 modelOriginRecorded=%3 targetWorld=%4 actualWorld=%5 actualASL=%6 terrain=%7",BRP_time,typeOf _o,_world,_pos,getPosWorld _o,getPosASL _o,getTerrainHeightASL _pos];
         _o setVariable ["BRP_loggedChunk",BRP_chunk];
     };
+    // The recorded position this placement asked for, read back at the next one.
+    _o setVariable ["BRP_placeLast",+_pos]; _o setVariable ["BRP_placeFrame",diag_frameNo];
 };
