@@ -24,7 +24,7 @@ BRP_fnc_swimMoveWalk = {
     {
         if ("swm" in toLower (getText (_x >> "file"))) then {_set set [toLower configName _x,true];};
         [_x,_set,_depth+1] call BRP_fnc_swimMoveWalk;
-    } forEach configClasses _cfg;
+    } forEach ("true" configClasses _cfg);
 };
 BRP_fnc_swimMoveSet = {
     private _set=missionNamespace getVariable ["BRP_swimMoveSet",false];
