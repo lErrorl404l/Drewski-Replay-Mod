@@ -52,5 +52,16 @@ BRP_fnc_compactTimeline={
         (_d displayCtrl 112) ctrlSetTooltip "Zoom timeline in (also mouse wheel over the timeline)";
         (_d displayCtrl 113) ctrlSetTooltip "Zoom timeline out";
         (_d displayCtrl 114) ctrlSetTooltip "Fit the complete replay duration";
+        // The sensitivity row takes the clean view's hint row. The hint is a
+        // clean-view instruction, so it stands down while the dialog is open.
+        private _help=_d displayCtrl 103;
+        if (!isNull _help) then {_help ctrlShow false;};
+        { _x params ["_id","_cx","_w"];
+            private _c=_d displayCtrl _id;
+            if (!isNull _c) then {
+                _c ctrlSetPosition [safeZoneX+_cx*_gw,safeZoneY+23.7*_g,_w*_gw,0.9*_g];
+                _c ctrlSetFontHeight (BRP_fontBody*_g); _c ctrlCommit 0;
+            };
+        } forEach [[118,1.48,15.6],[119,17.6,1.5],[120,19.4,1.5]];
     };
 };
