@@ -114,7 +114,7 @@ call compile preprocessFileLineNumbers "replay\actors.sqf";
 // recorded building states advance first, and the same wrapper is stated here:
 // a building frame that never runs is a state gap, not a cosmetic one.
 BRV4_fnc_renderActorsBase=BRP_fnc_renderActors;
-BRP_fnc_renderActors={call BRV4_fnc_buildingFrame; call BRV4_fnc_renderActorsBase;};
+BRP_fnc_renderActors={call BRV4_fnc_buildingFrame; call BRV4_fnc_renderActorsBase; call BRP_fnc_continuityProbeFrame;};
 call compile preprocessFileLineNumbers "replay\transitions.sqf";
 call compile preprocessFileLineNumbers "replay\animation.sqf";
 call compile preprocessFileLineNumbers "replay\powertrain.sqf";
@@ -129,6 +129,7 @@ call compile preprocessFileLineNumbers "replay\launcher-smoke.sqf";
 call compile preprocessFileLineNumbers "replay\dust.sqf";
 call compile preprocessFileLineNumbers "replay\pause.sqf";
 call compile preprocessFileLineNumbers "replay\seek-state.sqf";
+call compile preprocessFileLineNumbers "replay\continuity.sqf";
 call compile preprocessFileLineNumbers "replay\player.sqf";
 call compile preprocessFileLineNumbers "replay\view-range.sqf";
 call compile preprocessFileLineNumbers "replay\stance-time.sqf";

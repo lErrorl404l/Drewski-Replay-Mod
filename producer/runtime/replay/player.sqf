@@ -309,6 +309,7 @@ BR90_activeChunk=[];
 BRP_fnc_loadTime = {
     params ["_time",["_advance",false],["_generation",-1]];
     private _loadStarted=diag_tickTime; private _cancelled=false; private _seekWork=0;
+    private _continuityFrom=createHashMap; private _destroyed=0; private _actorsBefore=0;
     private _checkSeek={if (_generation>=0 && {_generation!=BRP_seekGeneration}) then {throw "BRP_SEEK_SUPERSEDED";};};
     BRP_environmentPending=[];
     BRP_streamFrom=BRP_time;
@@ -354,7 +355,18 @@ BRP_fnc_loadTime = {
         };
         BR90_clipCache=createHashMap;
         BRP_tracks=_prepared select 1; BRP_vehicleTracks=_prepared select 2; BRP_clipTracks=_prepared select 3;
-        if (_advance) then {{if (isNil {BRP_context get _x}) then {[_x] call BRP_fnc_destroyActor;};} forEach keys BRP_actors;};
+        private _carried=0; private _carriedWorst=0; private _tailed=0;
+        // A track that stops short of the chunk end stalls its actor and then
+        // steps him at the edge. Continue the last recorded velocity to the end
+        // of the chunk this track serves.
+        if (_advance && {call BRP_fnc_continuityOn}) then {
+            private _end=(_index+1)*BRP_interval;
+            {
+                if ([_y,_end] call BRP_fnc_continuityTail > 0) then {_tailed=_tailed+1;};
+            } forEach BRP_tracks;
+            if (_tailed>0) then {BR90_activeChunk=[];};
+        };
+        if (_advance) then {{if (isNil {BRP_context get _x}) then {[_x] call BRP_fnc_destroyActor; _destroyed=_destroyed+1;};} forEach keys BRP_actors;};
         [_environment] call BRP_fnc_environment;
         BRP_events=_events; BRP_eventIndex=0; BRP_time=_target; BRP_chunk=_index;
         private _yieldAt=diag_tickTime+0.003;
@@ -403,6 +415,7 @@ BRP_fnc_loadTime = {
             BR90_labelsDue=-1;
         };
         // Vehicles first, then people; seat restoration is deferred until all exist.
+        _actorsBefore=count BRP_actors;
         {
             private _wantMan=_x;
             {private _def=_y select 1; if (count _def>0 && {((_def select 5)==0) isEqualTo _wantMan}) then {[_x] call BRP_fnc_createActor; _seekWork=_seekWork+1; if (!_advance && {_seekWork mod 20==0}) then {sleep 0.001; call _checkSeek;};};} forEach BRP_context;
@@ -457,7 +470,48 @@ BRP_fnc_loadTime = {
         if (_advance) then {BRP_loading=false;};
         BR102_due=-1;
         if (!_advance && {!isNil "BRV4_lastTime"}) then {BRV4_lastTime=-1;};
+        // Taken as late as the swap allows: the pose a viewer last saw the actor
+        // at, with his velocity held so a stopped clock cannot carry him past it,
+        // and the new track shaped to enter from that pose.
+        if (_advance) then {
+            private _continuityOn=call BRP_fnc_continuityOn;
+            _continuityFrom=[_continuityOn] call BRP_fnc_continuityCapture;
+            if (_continuityOn && {count _continuityFrom>0}) then {
+                {
+                    if (!(isNil {BRP_context get _x})) then {
+                        private _carry=[_x,(_continuityFrom get _x),BRP_time] call BRP_fnc_continuityBlend;
+                        if (_carry>BRP_continuityEpsilon) then {_carried=_carried+1;};
+                        if (_carry>_carriedWorst) then {_carriedWorst=_carry;};
+                    };
+                } forEach (keys _continuityFrom);
+                if (_carried>0) then {BR90_activeChunk=[];};
+            };
+        };
         call BRP_fnc_renderActors;
+        // One line per chunk edge, written on the frame after it so the drawn
+        // position is the one a viewer sees: the actors placed, carried, made and
+        // removed, and the largest move of an actor inside the view range.
+        if (_advance) then {
+            private _drawn=0; private _held=0; private _asked=0;
+            {
+                private _object=BRP_actors getOrDefault [_x,objNull];
+                if (isNull _object) then {continue};
+                _drawn=_drawn+1;
+                // What the engine holds right after placement, and what this pass
+                // asked the renderer to draw. A man is moved by velocity over the
+                // next frame, so the drawn position is read on that frame.
+                private _metres=vectorMagnitude ((getPosWorld _object) vectorDiff (_y));
+                if (_metres>_held) then {_held=_metres;};
+                private _track=BRP_tracks getOrDefault [_x,[]];
+                private _pose=if (count _track>0) then {[_track select 0,BRP_time] call BRP_fnc_continuityPose} else {[]};
+                private _slot=if (count _pose>=12) then {11} else {3};
+                if (count _pose>_slot) then {
+                    private _distance=vectorMagnitude ((_pose select _slot) vectorDiff (_y));
+                    if (_distance>_asked) then {_asked=_distance;};
+                };
+            } forEach _continuityFrom;
+            BRP_continuityProbe=[_continuityFrom,_index,_target,_drawn,count BR102_near,_asked,_held,_carried,_carriedWorst,[(count BRP_actors)-_actorsBefore,_destroyed]];
+        };
         if (!_advance && {count _oldContext==0}) then {
             private _subject=BRP_actors getOrDefault [BRP_selected,objNull];
             if (!isNull _subject) then {
