@@ -216,6 +216,7 @@ runs before the first playback frame. One controls the object pool.
 | `BRP_warmBudgetMs` | `10000` | The deadline for the class pass, in milliseconds. The viewer sets this value itself in `replay\warmup.sqf`. The class pass runs first and owns the whole budget. |
 | `BRP_warmAnims` | `false` | Set it to `true` to warm the animation clips. The pass is off because no per-clip cost was measurable, and the animation table loads at boot. |
 | `BRP_pool` | `true` | The viewer reuses an actor or a vehicle when a chunk unloads or a seek moves away. Set it to `false` to delete the object as before. |
+| `BRP_continuity` | `true` | The viewer carries an actor across a chunk edge. It continues his last recorded velocity to the end of the chunk, holds his velocity while the load runs, and eases the entry to the next chunk from the pose he was last drawn at. Set it to `false` to place every edge pose directly, as before. |
 
 The pool holds 96 objects in total and 8 objects for each class. A reused object
 keeps its class and its event handlers. The viewer clears every variable it set
@@ -292,6 +293,7 @@ work and the effect cost.
 | `DREWSKI_WARMUP\|classes=<n>\|anims=<n>\|sounds=<n>\|particles=<n>\|ms=<n>` | The warm-up ended. It names the prepared object classes, animations, sounds and particle classes, and the time. When the deadline stopped the class pass, the line adds `\|budget=hit\|unwarmed=<n>`, where `<n>` is the count the pass did not reach. |
 | `DREWSKI_WARMUP_UNWARMED\|classes=<class>,<class>` | The deadline stopped the class pass. The line names up to ten classes that stayed cold, separated by commas. |
 | `DREWSKI_POOL\|created=<n>\|reused=<n>\|released=<n>\|pooled=<n>` | The viewer wrote this line every 30 seconds during playback. It names the objects created, reused, released and held in the pool. The viewer writes no line while `BRP_pool` is `false`. |
+| `DREWSKI_CHUNK\|chunk=<n>\|t=<ms>\|placed=<n>\|jump=<m>\|carried=<n>\|residual=<m>\|created=<n>\|destroyed=<n>` | The viewer wrote this line at each chunk edge during playback. It names the chunk it opened, the replay time, the actors placed at the new baseline, the largest distance a surviving actor moved between its last frame of the old chunk and its first of the new, the actors carried into the new track and the largest distance carried, and the actors created and destroyed at the edge. |
 | `DREWSKI_WARMUP\|skipped=true` | `BRP_warmup` is false, so the viewer skipped the warm-up. |
 | `DREWSKI_WARMUP\|error=<text>` | The warm-up stopped on this error. Playback continues. |
 | `DREWSKI_EFFECT_BUDGET\|deferred=<n>\|queue=<n>` | Effect spawning is capped at two events per frame. `deferred` counts the events held back since the last line, and `queue` counts the events still waiting. The viewer writes the line at most once in five seconds. |
