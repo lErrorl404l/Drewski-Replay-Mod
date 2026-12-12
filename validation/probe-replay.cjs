@@ -1017,6 +1017,14 @@ function shippedRuntime() {
     return files;
 }
 
+// The mission root init the converter writes, which is the file a hosted replay
+// starts from.
+function rootInit() {
+    const file = path.join(REPO, 'producer/runtime/init.sqf');
+    if (!fs.existsSync(file)) throw new Absent('the checkout states no producer/runtime/init.sqf');
+    return file;
+}
+
 // The revision this checkout states, or empty when the file that states it is
 // absent, which is stated in the runtime row and never fails the run.
 function checkoutRevision() {
@@ -1128,7 +1136,13 @@ function probeCopy(input, destination, probeSource, settings, ship, seek, fideli
         const key = entry.name.toLowerCase();
         if (entry === named) {
             changed += 1;
-            written.push(member(entry.name, Buffer.concat([Buffer.from(probeInit(settings, seek)), data])));
+            // A replay built before the headless branch was added to its root
+            // init cannot be hosted: its init leaves the dedicated server before
+            // playback starts. A shipping run states the checkout's root init, so
+            // the replay is weighed against the runtime under test.
+            const body = ship ? fs.readFileSync(rootInit()) : data;
+            const injected = Buffer.concat([Buffer.from(probeInit(settings, seek)), body]);
+            written.push(member(entry.name, injected));
         } else if (key === PROBE_FILE.toLowerCase()) {
             changed += 1;
             written.push(member(entry.name, probe));
@@ -1149,7 +1163,7 @@ function probeCopy(input, destination, probeSource, settings, ship, seek, fideli
         written.push(member(key, fs.readFileSync(source)));
     }
     savePbo(destination, written);
-    return { members: entries.length, injected: changed, refreshed, added, shipped: shipped.size };
+    return { members: entries.length, injected: changed, refreshed, added, shipped: shipped.size, rootInit: ship };
 }
 
 function worldOf(input, entries) {
@@ -2370,7 +2384,8 @@ function main(argv) {    let options;
         console.log('  copy     ' + mission);
         console.log('  inject   BRP_probe = true and the probe call in init.sqf, replay\\probe.sqf added ('
             + copy.members + ' members repacked, ' + copy.injected + ' changed'
-            + (copy.added === 0 ? '' : ', ' + copy.added + ' added') + ')');
+            + (copy.added === 0 ? '' : ', ' + copy.added + ' added')
+            + (copy.rootInit ? ', root init.sqf from the checkout' : '') + ')');
         for (const setting of options.settings) {
             console.log('  set      ' + setting.name + ' = ' + setting.value);
         }

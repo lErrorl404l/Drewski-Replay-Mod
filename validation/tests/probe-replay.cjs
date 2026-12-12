@@ -407,6 +407,23 @@ function maxGapOf(record) {
     ok(/^BRP_face = "PersianHead_A3_01";$/m.test(pairs), 'the plain assignment keeps the value as stated');
     probeCopy(input, quoted, probe, [{ name: 'BRP_face', value: '"PersianHead_A3_01"' }]);
     ok(fs.existsSync(quoted), 'a copy with a quoted setting is written');
+
+    // A shipping run states the checkout's root init, because an archive built
+    // before the headless branch leaves a dedicated server before playback
+    // starts. An archive-policy run keeps the init it was exported with.
+    const shippedCopy = path.join(folder, 'shipped.Farabad.pbo');
+    const shippedResult = probeCopy(input, shippedCopy, probe, [], true);
+    const shippedInit = unpack(openPbo(shippedCopy).find(entry => entry.name.toLowerCase() === 'init.sqf')).toString('utf8');
+    ok(/replay\\headless\.sqf/.test(shippedInit), 'a shipping copy states the checkout init, which takes the headless path');
+    ok(!/if \(!hasInterface\) exitWith \{\};/.test(shippedInit), 'the archived init that leaves a server is not kept');
+    ok(/^\/\/ Probe copy:[^\n]*\nBRP_probe = true;\n/.test(shippedInit), 'the probe gate still comes first');
+    equal(shippedResult.rootInit, true, 'the copy states that it shipped the root init');
+
+    const keptCopy = path.join(folder, 'kept.Farabad.pbo');
+    const keptResult = probeCopy(input, keptCopy, probe, [], false);
+    const keptInit = unpack(openPbo(keptCopy).find(entry => entry.name.toLowerCase() === 'init.sqf')).toString('utf8');
+    ok(keptInit.endsWith(body), 'an archive-policy copy keeps the exported init');
+    equal(keptResult.rootInit, false, 'the copy states that it kept the root init');
 }
 
     // 14. `--seek` states the timecode the window starts at, in both forms.
