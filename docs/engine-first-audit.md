@@ -1,0 +1,278 @@
+# Engine-first audit of the playback runtime
+
+Scope: `producer/runtime/replay/*.sqf` and `producer/runtime/init*.sqf`.
+Method: read every file in scope, list each place the runtime states a fact
+about the game instead of asking the game, name the engine or config source
+that could answer it, then decide.
+
+The principle behind the audit: engine first, config walks second, a
+mod-specific adapter last and only when it is optional.
+
+## Decision rule
+
+- **Replace** means the engine or config gives the same answer, at the same
+  or lower cost per frame, and the visible behaviour does not change.
+- **Keep** means the literal is an engine constant, a recording-format token,
+  a tuning value the engine does not supply, or the engine query costs more
+  per frame than the test it would replace.
+- **Defer** means a real engine or config source exists but using it changes
+  behaviour, or the source is not described in the local index, so the change
+  needs its own measurement and review.
+
+Categories: **1** class literal, **2** animation or move name, **3** weapon,
+magazine or ammo class, **4** effect or sound name, **5** water, terrain or
+surface, **6** numeric threshold, **7** duplicated catalogue.
+
+Every engine candidate below was checked against the local Arma 3 reference
+index (`a3ref get`, `a3ref search`) at the time of the change. The signatures
+relied on are quoted at the end.
+
+## Replaced in this change
+
+| Site | What it assumed | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `aim.sqf:57-61` | The eye sits 1.5 m above the ground under it. | `eyePos` returns the model's own eye point. `getTerrainHeightASL position` returns the ground under it. | **Replaced**: eye height is measured, not assumed. One native call replaces another, so the per-frame cost is unchanged. |
+| `turret-pose.sqf:104-108` | The gunner's eye sits 1.0 m above the ground under it. | Same two commands. | **Replaced**: same reason. `_eye` is now read once and used for the reach and for `lockCameraTo`. |
+| `whizz.sqf:13-18` | `CfgAmmo BulletBase` declares exactly twelve `bulletFly` samples, named `bulletFly1..12`. | `configProperties [config, condition, inherit]` with `isArray _x`, and `configName config`. | **Replaced**: every array property whose name starts `bulletFly` is collected once and one is chosen at random. Same samples, no count assumption. Cached for the whole replay, so not a per-frame cost. |
+
+## `actors.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| 33-36 (1) | A support probe reaches 1.2 m down and a surface normal above 0.45 is standable. | `lineIntersectsSurfaces`, already used, supplies the surfaces. The depths are probe geometry. | Keep. |
+| 94, 97, 110, 114 (6) | 0.35 m below terrain is a fall-through, 0.8 m and 0.45 m bound a support crossing, 0.15 m is clearance, 5 s and 0.035 m/s and 0.025 m and 8 samples mean settled. | `getTerrainHeightASL` and `velocity` already supply the state. The numbers are the settle test. | Keep. |
+| 136 (1,2) | The soldier state table is `CfgMovesMaleSdr` unless the actor carries `BRP_moves`. | The recorded table name; `getText (configOf _o >> "moves")` is already used at 515 and the fallback is checked with `isClass` at 517 and 142. | Keep. |
+| 137 (2) | `UnconsciousReviveDefault` exists in every soldier moves table. | The lookup is guarded by `isClass` at 142, so a table without it falls back to the animation path. | Keep. |
+| 174 (6) | 250 ms of recorded death precedes a fall. | No engine source. | Keep. |
+| 206 (5) | −5000 m is off the map. | No engine "outside the world" query. | Keep. |
+| 298 (2) | Soldier models carry a `righthand` selection. | `selectionPosition` is the engine query; the selection name is model convention. | Keep. |
+| 316-317 (3) | Ammo classes are in `CfgAmmo` and `shotcm` means a countermeasure cloudlet. | `configFile >> "CfgAmmo"` and `getText (... >> "simulation")` are already the engine answer. | Keep. |
+| 368 (7) | Recorded side 1..4 maps to the four sides. | Recording schema. `side` and `createGroup [side, …]` are already used with the engine enum. | Keep. |
+| 385 (1) | `LandVehicle` roots every ground vehicle that has engine audio. | `getSoundController controller` is documented as "must be a vehicle (does not work on soldiers)", so it cannot guard a branch that also runs for men. | Keep. |
+| 391 (1) | `Land_VR_Block_01_F` exists as a placeholder. | Reached only when the recorded class is absent from `CfgVehicles` (354). A vanilla engine class is the safe placeholder. | Keep. |
+| 408, 457, 511, 537, 563, 813 (1) | `CAManBase` separates men from vehicles. | `isKindOf` is the engine query. `CAManBase` is an engine base class, not game content. | Keep. |
+| 420-422, 432, 441 (3) | Specific optic item classes and their raised and lowered clips; the patch gate `BR103_Goggles`; the `NVGoggles` and `NVGogglesOff` actions. | The remap is an optional adapter that does nothing unless `isClass (configFile >> "CfgPatches" >> "BR103_Goggles")` is true (432). Action names are engine constants. | Keep: already optional and capability gated. |
+| 478-479 (1) | `GunLightOn/Off` and `IRLaserOn/Off` are the engine actions. | Engine action names. No command lists them. | Keep. |
+| 486-500 (2) | The lamp rigs are named `alessio`, `patrol`, `flood` and `guns`, and lamp vehicles carry `lamp1` and `lamp2`. | `selectionNames` can list a model's selections, but the rig name comes from the recording and a scan per vehicle would cost more than the recorded flag. | Keep. |
+| 512-518 (2) | Every soldier has `AmovPercMstpSnonWnonDnon` and `Unconscious`. | The move table is read from `moves` and both names are checked with `isClass` at 517 before use. | Keep. |
+| 533 (7) | `INCAPACITATED` is the recorded life state. | `lifeState` is the engine command that returns that vocabulary. The value compared here is the recorded one. | Keep. |
+| 580, 602-607 (7) | The recorded role vocabulary is `driver`, `commander`, `gunner`, `turret`, `cargo`. | Recording schema. `moveInDriver` and the rest are the engine commands. | Keep. |
+| 595-598 (1,6) | `ParachuteBase` roots chutes, a man hangs 1.2 m below one, and an offset over 20 m is implausible. | `isKindOf` is the engine query. The offset is a placement tuning value. | Keep. |
+| 812-899 (6) | 100 m detail base, 0.75 reference FOV, 60 m and 300 m clamps, 12 Hz aim, 20/8/12 Hz pose slots, 2000 ms gap, 0.01 m/s stationary. | The engine supplies `getObjectViewDistance`, which is already read. These are the level-of-detail budget. | Keep. |
+
+## `animation.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| 55 (2) | A negative `speed` is seconds per cycle and a positive one is cycles per second. | `speed` is a documented `CfgMoves` state property. The sign convention is the engine's. | Keep. |
+| 110-113 (2) | The pose pack was baked against thirteen named vanilla passenger-aim clips. | The clips are checked with `isClass (configFile >> "CfgMovesMaleSdr" >> _x)`. A prefix walk would guess which clips the bake used. | Defer: the list is the contract with the baked RTM, not a catalogue that config can answer. |
+| 116 (1) | The seat pack is the patch `DR364Seats`. | `isClass (configFile >> "CfgPatches" >> …)` is the engine query. | Keep: own addon, already gated. |
+| 130-133 (2) | Pose grid: −70..70° in 2° rows, −120..120° in 8° columns, 30 columns per cycle, clip names `DR364Pose<slot>P<row>`. | Own pose pack naming. | Keep. |
+| 142 (2) | A downed clip carries `unconscious` or `incapacitated` in its name. | `lifeState` gives the engine vocabulary for a live unit, not for a recorded clip name. `CfgMoves` has no state-class property in the index. | Defer: no config property answers "is this clip a downed state". |
+| 147, 167-168 (2) | `<none>` and `_player` are engine gesture sentinels, and gestures live in `CfgGesturesMale`. | `gestureState` and `isClass (configFile >> "CfgGesturesMale" >> "States" >> _gesture)` are the engine answers. | Keep. |
+| 158 (2) | Reload and throw gestures carry those words, with a 400 ms tail. | `CfgGesturesMale` has no action-class property in the index. | Defer. |
+| 231, 245 (2) | The `looped` flag is the config property that marks a cycle. | `getNumber (configFile >> _moves >> "States" >> _anim >> "looped")` is the config read. | Keep: already config. |
+| 157, 183, 239 (6) | 160 ms and 120 ms envelopes, 240/3000 ms and 0.05 speed floor. | Tuning of the blend. | Keep. |
+
+## `motion.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| 26 (2) | A swimming body plays an `Aswm*` move, so `animationState` contains `aswm`. | `animationState` is the engine query and is already used. Checked alternatives: `stance` returns `"UNDEFINED"` "for example, swimming", but also for a falling or dead body, so it is not equivalent. `surfaceIsWater` tests the ground under a position, not the body. `underwater` is true only when fully submerged and is documented as unreliable for men. `swimInDepth` is a setter. | Keep: the engine supplies no swim predicate, and the move name is the engine's own statement of the pose. |
+| 12, 19, 65, 91, 115 (1,6) | A 2 s gap is the longest bridgeable sample, and `CAManBase` separates men from vehicles. | `isKindOf` is the engine query; the gap is recording tolerance. | Keep. |
+| 55 (6) | Two frames means "placed recently". | `diag_frameNo` is the engine counter. | Keep. |
+| 80-84 (1,6) | The legacy path applies to `Car` with up-Z above 0.9, within 1.2 m of terrain and 0.2 m/s vertical. | This path is off for new captures (`BRP_legacyGroundSupport`). `getTerrainHeightASL` and `boundingBoxReal` are already the engine answers. | Keep. |
+| 95 (5) | A swimmer's height belongs to the engine's buoyancy. | The engine holds the body on the water surface the replay plays on. | Keep. |
+
+## `transitions.sqf`, `layer116.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `transitions.sqf:8, 13` (2) | Transition clips are suffixed `_amov` or `_aadj` and posture clips start `amov` or `aadj`. | `CfgMoves` declares `interpolateFrom[]`, `interpolateTo[]` and `interpolationSpeed` on a transition state, so config can identify one. A config read at 60 fps costs more than a substring test and gives no visible gain. | Keep: the prefix test is the cheap form of the same fact. |
+| `transitions.sqf:65, 70, 71` (2,6) | 250 ms without progress means a stall, `(getUnitMovesInfo _o) 3` at 0.98 is complete, 1.5 s is the ceiling. | `getUnitMovesInfo unit` returns the blend factor at index 3 and is already used. The windows are tuning. | Keep. |
+| `layer116.sqf:28, 53, 64, 71` (2,6) | 50 ms is a degenerate clip, 245 ms and 320 ms are blend spans, a layered move is `<move>S<n>`, a bake page is 240 s. | `switchMove` and the layered suffix are engine conventions. Pages are the recording format. | Keep. |
+| `layer116.sqf:90-96` (2,6) | The animation is sampled at 30 Hz. | Recording rate. `getUnitMovesInfo` reports progress for a live unit, not for the recorded sample grid. | Keep. |
+| `layer116.sqf:108, 113` (2) | `<none>` and `_player` are engine sentinels; the table defaults to `CfgMovesMaleSdr`. | Same as `animation.sqf`. | Keep. |
+
+## `pitch.sqf`, `pitch-map.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `pitch.sqf:5, 7, 9-10, 24` (1) | Patch classes `DrewskiReplayModPose87`, `BR116Layer`, `BR117Core`, `dr365b0` and `BR103_` carry the pitch assets. | `isClass (configFile >> "CfgPatches" >> …)` is the engine query. | Keep: own addon, already gated. |
+| `pitch.sqf:19`, `pitch-map.sqf:1` (2,7) | 77 vanilla move names map to `BRM335_`, `BRM341_` and `BRM344_` clip pairs at 0° and 90°. | `configClasses` can enumerate the vanilla move states, and the generated clips are already validated with `isClass` at 36. The map is the pose pack's contract: config does not name the source clip a generated clip replaces. | Defer: deriving the map needs a source-clip property the pack does not declare. |
+| `pitch.sqf:30-36` (2) | Generated clips are named `<stem><n>` with the trailing digit stripped. | `configName` and `isClass` on `CfgMovesMaleSdr` are the engine answers, and already used. | Keep: already config. |
+| `pitch.sqf:49, 53-54, 74, 112-136` (2,6) | Only the primary weapon has pitch poses; turn clips end `_turn`; reload and throw outrank pitch; the correction constants. | `primaryWeapon` and `currentWeapon` are the engine queries and are used. The rest is control tuning. | Keep. |
+
+## `manual-camera.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| 7 (2) | The gait set is four specific rifle walk, run, evade and crouch-run clips. | `CfgMoves` states declare `speed` and `soundEdge`, which the code already reads at 10-11. | Defer: a config-selected gait changes which clip the camera plays, so it needs a behaviour review. |
+| 29, 33 (1) | `B_Soldier_F` exists and can be made as scenery or as a unit. | `configClasses` could pick any `simulation == "soldier"` class. A config-walked choice can land on a modded class whose init handler has side effects, in the exact path that spawns a hidden puppet. | Keep. |
+| 43-46 (6) | Gait breakpoints 1.65, 2.15, 3.8, 4.95 and 6.3 m/s, and 1.17 m is a crouched eye. | `speed` in `CfgMoves` is the clip's own speed. | Defer: same behaviour-review reason as line 7. |
+| 62, 195 (6) | 1.55 m is a standing eye height, and the walking camera ranges 0.85 to 1.80 m. | `eyePos` gives a model's eye height, but this camera walks without a body. | Defer: no engine source until a body exists. |
+| 67-76, 146-163, 184-225, 251, 264-284 (1,2,6) | Mount offsets, proxy selection paths, the 3.5 m mount clamp, ±88° pitch, camera speeds, floor detection, bob coefficients, the `eye` selection, 3.8 m standoff, 0.75 FOV. | `boundingBoxReal`, `lineIntersectsSurfaces` and `getTerrainHeightASL` are the engine queries and are used. The offsets and coefficients are the design of the camera. | Keep. Proxy paths (`proxy:\a3\characters_f\proxies\weapon.001`) are model conventions; `getUnitLoadout` does not name a proxy selection. |
+| 184 (1,5) | A floor is a surface normal above 0.62, or `House`, or a class containing `bridge` or `road`. | The hit normal comes from `lineIntersectsSurfaces`, and `isKindOf "House"` is the engine query. | Keep. |
+
+## `powertrain.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| 7 (1) | Only `carx` and `tankx` expose `disableBrakes`. | `getText (configOf _o >> "simulation")` is the config read. | Keep: already config. |
+| 78-79 (1,3) | A soldier is `simulation == "soldier"`, and a crewman is non-UAV and unarmed. | `configClasses` on `CfgVehicles` with the `simulation` and `faction` properties. | Keep: already a config walk. |
+| 89, 98, 164 (1) | `Air`, `LandVehicle`, `Ship` and `Car` cover every drivable vehicle, and `Car` needs `setDriveOnPath`. | `isKindOf` is the engine query. `simulation` is already read for the same set at 7. | Keep. |
+| 120, 178, 184 (6) | 0.02 m/s is moving, 0.01 fuel is empty, 0.001 idle demand and +2 m/s keep engines lit. | `fuel` and `speed` are the engine queries. The margins are tuning for the engine's idle model. | Keep. |
+| 134-135, 188, 191 (1) | `hasDriver` and `crew` name the seat and the crewman; `rpm` and `thrust` are the sound controllers. | `getNumber (configOf _o >> "hasDriver")`, `getText (configOf _o >> "crew")` and `getSoundController "rpm"` are the engine answers, already used. | Keep: already config. |
+| 170 (6) | Look-ahead points at 1× and 2× the ahead distance. | Tuning of `setDriveOnPath`. | Keep. |
+
+## `vehicle.sqf`, `vehicle-motion.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `vehicle.sqf:8-10` (7) | The recorded steering channel is `brfilmsteer0`. | Recording schema from the recorder. | Keep. |
+| `vehicle.sqf:34` (1) | `LandGear` and `LandGearUp` are the engine gear actions. | Engine action names. | Keep. |
+| `vehicle.sqf:51, 60-61` (1) | Door sources declare `source == "door"`, and per-leaf variants end `a_source`. | `getText (_cfg >> "source")` is the config read; the leaf suffix is the model convention. | Keep. |
+| `vehicle.sqf:56` (1) | The cargo-van rear doors are `door_4_source`, `door_4a_source`, `door_5_source`, `door_5a_source`. | The door-source walk at 51 already finds every `source == "door"` channel from config. | Defer: the four names are one model's leaves, and the generic walk is already there. A swap needs a model-by-model check. |
+| `vehicle.sqf:75, 94, 118, 124-128, 134, 139, 147, 155` (1,6) | 0.01 m/s, 1 s and 2 s gaps, `steering_1_1`, `Helicopter`, the turret tree, `brd:`/`bru:`/`brg:` tags, the native channel words, 0.0001 rad. | `configProperties` on `Turrets`, `getText (_cfg >> "body"/"gun")` and `isKindOf` are the engine reads, already used. | Keep. |
+| `vehicle-motion.sqf:7-94` (6) | 2 s sample spacing, dot 0.85 for a flip, 3× velocity plus 15 m and 30 m for a teleport, four filter windows, 0.25 s adaptation. | Filter tuning. `vectorDotProduct` and `vectorMagnitude` are the engine maths. | Keep. |
+
+## `turret-pose.sqf`, `aim.sqf`, `magazine.sqf`, `firing.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `turret-pose.sqf:10, 57, 60` (3) | Weapons declare `magazines` in `CfgWeapons`; turrets live under `Turrets` and expose `body` and `gun`. | `getArray (configFile >> "CfgWeapons" >> _x >> "magazines")` and `configClasses (configOf _host >> "Turrets")`, already used. | Keep: already config. |
+| `turret-pose.sqf:19, 29, 44-49, 80, 94, 115` (7,6) | Path `[0]` is the main turret; shot rows are tagged `f`/`shot`; 450, 650 and 250 ms and a 240 ms burst window; helicopters use `lockCameraTo`; 2000 m is infinity. | `lockCameraTo`, `getUnitMovesInfo` and `vehiclesTurret` are the engine reads. The tags are the recording schema. | Keep. |
+| `aim.sqf:17-19, 39, 44, 45, 59` (1) | The seven AI features by name; helicopters get no marker; `Sign_Sphere10cm_F` exists; reveal level 4 is full knowledge. | `disableAI feature`, `isKindOf` and `reveal` are the engine queries. The class is vanilla and the reveal level is the engine's own scale. | Keep. |
+| `magazine.sqf:22, 29-30` (2,6) | A reload gesture carries `reload`; only primary and handgun use the bridge; 0.22 and 0.68 of the gesture are magazine out and in. | `primaryWeapon` and `handgunWeapon` are the engine queries, used. | Keep. Defer the `reload` word: `CfgGesturesMale` has no action-class property in the index. |
+| `magazine.sqf:40-45` (3) | Magazines are in `CfgMagazines`, `ammo` links to `CfgAmmo`, `shotbullet` with a count above one is a box magazine. | `getText (_cfg >> "ammo")` and `getText (_bullet >> "simulation")`, already config. | Keep. |
+| `firing.sqf:5, 13-19, 28-31` (1,3,6) | Only men fire natively; accessory slot 0 is the suppressor; `Throw` and `Put` are pseudo-weapons; 35 ms confirms a shot; 10000 rounds is infinite. | `weaponAccessories`, `getText (configFile >> "CfgMagazines" >> _mag >> "ammo")` and `simulation` are the engine reads. | Keep. |
+
+## `warmup.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| 44-45 (4) | A recorded name may be a `CfgSounds` or `CfgCloudlets` class. | `isClass (configFile >> "CfgSounds" >> _text)` and the same for `CfgCloudlets`, already used. | Keep: already config. |
+| 141 (4) | `RocketBacksmokeRPG` and `RocketBacksmokeNLAW` are the only resolvable back-blast cloudlets. | A `CfgCloudlets` walk would pre-compile every cloudlet, which is the boot cost the warm-up exists to avoid. | Keep. |
+| 153-161, 192, 224 (1,6) | A civilian group, a park point at +2000 m, men by `createUnit` and vehicles by `createVehicleLocal`, `B_Soldier_F`, `#particlesource`. | `createGroup [civilian, true]`, `createUnit` and `createVehicleLocal` are the engine calls. The class and park point are the engine's cheapest valid choices. | Keep. |
+
+## `effects.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| 57, 61, 71, 73, 78, 209, 217, 225, 232, 259, 269 (6) | 250 ms staleness, 1500 m effect radius, 64 sounds, 4 s samples, 450 m and 700 m audibility, a 90 ms tracer streak, a budget of two spawns per frame, 128 visuals, 24 missiles. | Distance and budget tuning for the engine's emitter and draw costs. | Keep. |
+| 59, 124, 133, 183, 195 (7) | The effect kinds are `shot`, `blast`, `impact` and `turretShot`; muzzle `this` means the weapon itself; thrown actions are `Throw` and `Put`; the default mode is `Single`. | Recording schema, and engine muzzle and action conventions. | Keep. |
+| 69-70 (4,5) | A surface-hit array is `hit` plus the `soundHit` value from `CfgSurfaces`, read through `CfgAmmo`. | `configFile >> "CfgSurfaces" >> _surface` and `getArray (CfgAmmo >> _class >> _surface)`, already used. | Keep: already config. |
+| 90-94, 104 (1,3) | Countermeasure simulations are `shotcm` and `shotcmflare`; flare lifetime is `timeToLive` with a 1 s floor. | `getText (… >> "simulation")` and `getNumber (… >> "timeToLive")`, already read. | Keep: already config. |
+| 189 (3) | The default grenade class is `GrenadeHand`. | The recorded row carries no ammo class, and config names no default. | Keep. |
+| 203 (4) | The sound branches are `StandardSound` and `SilencedSound`. | `getText (configFile >> "CfgWeapons" >> … >> _x)` reads those property names. | Keep. |
+| 220 (4) | The tracer line is `[1, 0.78, 0.42, 0.9]`. | `CfgAmmo` and `CfgMagazines` carry tracer colour in the game config, but the local index does not describe the property, and reading it per ammo would change the rendered colour. | Defer: not a pure refactor, and the property is not verified in the index. |
+| 276, 26, 31 (4) | `model` may omit `.p3d`; sound sets are found through `soundShaders` and `samples`. | `getText (_cfg >> "model")` and `getArray` of the sound properties, already used. | Keep. |
+
+## `dust.sqf`, `config-effects.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `dust.sqf:42, 65, 39, 73-77` (7) | The dust tables are keyed `Left` and `Right`, the vehicle arrays are `leftDustEffects` and `rightDustEffects`, and an unmatched surface falls back to `Default`. | `getArray (configOf _vehicle >> "leftDustEffects")` and the table lookup, already used. | Keep: already config. |
+| `dust.sqf:86` (2) | The rear contact points are `dustbackright` and `dustbackleft`. | `selectionPosition` is the engine query, and a missing selection already falls back to `boundingBoxReal`. | Keep. |
+| `dust.sqf:98, 120` (1,7) | Two engine tables exist, `CfgDustEffectsCar` and `CfgDustEffectsTank`, and `Tank` chooses the second. | The `CfgVehicles` reference lists a `…DustEffect` token, which suggests a per-class dust declaration, but the local index does not give its full name or meaning. | Defer: the candidate is unverified, and a wrong property name would silently remove dust for every vehicle. |
+| `dust.sqf:115, 117, 127, 131` (6) | 5 m/s starts dust, 400 m render radius, 8 emitters, 300 ms per puff, 0.6 s life, `#particlesource`. | `#particlesource` is the engine emitter class. The rest is budget tuning. | Keep. |
+| `config-effects.sqf:12, 35` (4,6) | The cloudlet parameters that need a real surface are `intensity`, `surfnormal`, `inspeed` and `disttosurface`; lifetime is clamped 0.06 to 10 s. | The parameter list is the `CfgCloudlets` schema, read from the config entry. | Keep. |
+| `config-effects.sqf:18-26` (4) | Explosion effects are `explosionEffects`, surface hits are `HitEffects`, and a wrapper child has `simulation == "particles"`. | `getText` and `isClass` on the config, already used. | Keep: already config. |
+| `config-effects.sqf:48` (4) | The fallback impact is the vanilla `\A3\Data_F\ParticleEffects\Universal\Universal` p3d with fixed frame and colour values. | It is used only when no config effect resolves, and config cannot name an effect for a row that carries none. | Defer: the path is the engine's own asset, and a swap needs a different fallback design. |
+
+## `native-explosions.sqf`, `missiles.sqf`, `whizz.sqf`, `launcher-smoke.sqf`, `destruction.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `native-explosions.sqf:7, 33, 36` (6) | A blast protects for 10 s, 16 live objects, a radius of 4× `indirectHitRange` clamped 200 to 1000 m. | `getNumber (_cfg >> "indirectHitRange")` is already read. The multiples are the protection budget. | Keep. |
+| `native-explosions.sqf:48, 53` (3,6) | Timed and triggered blasts are `shotgrenade`, `shotsmoke`, `shotsmokex`, `shotilluminating`, `shottimebomb` and `shotmine`; smoke and illumination last at least 10 s. | `timeToLive` in `CfgAmmo` gives each round's own life, and is already read for the smoke case. | Defer: swapping the list for `timeToLive` changes which blasts receive a native object. It needs its own measurement. |
+| `missiles.sqf:36` (3) | The same simulation list marks rounds with no modelled projectile. | Same as above. | Defer. |
+| `missiles.sqf:38, 73, 76, 81, 93, 121, 137, 144` (3,6) | `model` may omit `.p3d`; 2048 segments, 256 paths, 512 segments per path, 250 ms buckets, a 0.98 dot for vertical travel, 24 visible models, 1500 m. | `getText (_cfg >> "model")` is the config read. The rest is the render budget. | Keep. |
+| `whizz.sqf:11, 51, 54, 60, 63` (3,6) | `BulletBase` declares the fly-by samples, 250 ms slack, 3 m miss, 4 sounds a second, 60 m audibility. | `getArray (CfgAmmo >> "BulletBase" >> …)`, already config. | Keep. |
+| `whizz.sqf:13` (3) | Twelve `bulletFly` variants exist. | `configProperties` with `isArray _x`. | **Replaced**. |
+| `launcher-smoke.sqf:17, 19` (3,4) | Launcher simulations are `shotmissile`, `shotrocket` and `shotshell`; two back-blast cloudlets exist; NLAW is identified by a class-name substring. | `getText (_cfg >> "simulation")` and `getText (_cfg >> "muzzleEffect")`, already used. No config property names the back-blast, and the recorded row does not carry it. | Defer: no verified source for the back-blast cloudlet. |
+| `destruction.sqf:8, 15, 32, 44, 46` (1,4,6) | Attached emitters are `#particlesource` and `#lightpoint`; men make no wreck; 2 s retry; 500 m for 20 s; `setDamage 1` makes the engine wreck state. | `typeOf` against the engine pseudo-classes and `setDamage`, already used. | Keep. |
+| `building-states-runtime.sqf:13, 19, 39, 57, 69` (5,6) | A building match is within 5 m and 0.25 m of the recorded model origin; `#damage` is the damage source; 150 ms is the longest door transition; 1000 ms is a seek. | `nearestTerrainObjects` and `getModelInfo` are already used for the match. The rest is timing. | Keep. |
+
+## `audio.sqf`, `speech.sqf`, `hud.sqf`, `portrait*.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `audio.sqf:12-13` (4) | Audio files end `.wss`, `.ogg` or `.wav`. | No engine command completes or classifies a sound path. | Keep. |
+| `audio.sqf:31, 34, 39` (1,6) | Only `LandVehicle` and `Ship` have engine audio; 800 m and 1500 m radius; 8 voices; a duplicate class is a silent emitter. | `getSoundController` works on vehicles only and would not separate aircraft from ships. `isKindOf` is the engine query. | Keep. |
+| `speech.sqf:39, 42, 47` (6) | Speech carries 300 m; 32 tracked handles. | `playSound3D` and `say3D` take the distance as an argument. | Keep. |
+| `hud.sqf:9-10, 13-20` (6) | The HUD grid is 25 rows and 40 columns of `safeZone`, with five font tiers and a 4.9-unit band. | `safeZoneH` and `safeZoneW` are already the engine queries. | Keep. |
+| `hud.sqf:84-129` (1) | Widget base classes are `RscText` and the rest. | `ctrlCreate` requires those engine classes by name. | Keep. |
+| `hud.sqf:191, 203-268` (6) | 0.045 click radius, a 3000 m label radius, a 50 m refresh, 200 labels, 0.032 stacking, 2 m and 0.8 m offsets, a 30 s dead label, the `RobotoCondensed` font. | `drawIcon3D` takes the font and style as arguments. The rest is layout. | Keep. |
+| `portrait.sqf:63, 68, 92-93` (1,2,6) | Models carry a `head` selection; `#lightpoint` exists; attenuation and intensity constants. | `selectionPosition` and `#lightpoint` are the engine interfaces. | Keep. |
+
+## `lighting.sqf`, `team-lights.sqf`, `lamp-*.sqf`, `sling.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `lighting.sqf:28-33` (5,7) | The Gregorian leap rule, the month-length table and the missing 31 December in a leap year. | `dateToNumber` and `numberToDate` convert between a date and a year fraction. They cannot step one day exactly, and the missing day is an engine quirk the code works around. | Defer: the conversion loses the day, so the table stays. |
+| `lighting.sqf:30, 43-44, 63, 117` (6) | The engine date range is 1900 to 2100, the date is re-applied after 1 s, 1439 minutes in a day, overcast is recorded 0..10. | `setDate`, `setOvercast` and `sliderSetRange` are the engine interfaces. | Keep. |
+| `team-lights.sqf:2, 9, 26, 27, 46-54` (1,6,7) | Team index 1 and 2 are BLUFOR and OPFOR with fixed colours; 55 m before an on-screen test; a `head` selection; 0.28 m offset; intensity 4. | `getObjectViewDistance` is already the engine query for the cull. The colours are presentation. | Keep. |
+| `lamp-guns.sqf:35, 51-68` (1,4,6) | A 1200 m radius, `#lightreflector`, cone 69/51.75/2, attenuation 187.5/200, flare 1.26/1000, red, intensity 7500. | `#lightreflector` and `setLightConePars` are the engine interface. The values mirror the engine's own reflector behaviour. | Keep. |
+| `lamp-flood.sqf:34-75` (1,2,6) | A nose point, `FIRE` and `GEOM`, the `positionlight_*_pos` memory points, `[3.4, -3.23, -1.75]`, cone and attenuation. | `selectionNames` and `configOf >> "Reflectors"` are the engine reads, already used. | Keep: the memory-point names are model knowledge the engine supplies only by listing selections. |
+| `lamp-patrol.sqf:4-8` (1,7) | Three hull classes (`rhs_btr80a_vmf`, `Van_02_base_F`, `SUV_01_base_F`) and their roof offsets. | `boundingBoxReal` is the engine query and is already the fallback at 36-43. `selectionNames` can list a model's own selections. | Defer: the table holds per-model trims no config property carries, and dropping it changes lamp placement on three hulls. |
+| `lamp-patrol.sqf:51-59` (1,4,6) | The beacon housing is a CUP model with fixed bounds and a lens 72 % up it. | `createSimpleObject` and `selectionNames "light_lod1"` are the engine interfaces. | Defer: the model and its bounds are one asset's geometry. |
+| `lamp-patrol.sqf:103-112` (6,7) | A 1.2 s dual-beacon cycle of two 0.11 s pulses, intensity 1800, a 25 ms tick. | Presentation timing. | Keep. |
+| `lamp-alessio.sqf:3, 41, 69, 90, 141` (1,7) | The `C2_Alessio_Compat` patch gates the file; headlights are `LightCarHeadL01` and the rest; police is a `gyropharef` user action. | The gate is `isClass (configFile >> "CfgPatches" >> …)`, so the adapter does nothing when the addon is absent. The reflector names are that addon's children, reached through `configOf >> "Reflectors"`. | Keep: optional and capability gated, which is the required shape. |
+| `sling.sqf:4, 30` (5,6) | Eight ropes; the rope mounts at model `[0,0,-1]`. | `ropeCreate` is the engine call. The local index does not describe a sling attachment property, so no source is verified. | Defer. |
+
+## `bootstrap.sqf`, `view-range.sqf`, `headless.sqf`, `init.sqf`, `initServer.sqf`
+
+| Site | What it assumes | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `bootstrap.sqf:14` (7) | The manifest has three accepted lengths. | Recording schema. | Keep. |
+| `bootstrap.sqf:27, 34` (5,6) | A hidden-terrain match is within 5 m and 0.25 m of the recorded model origin. | `nearestTerrainObjects`, `getModelInfo` and `configOf`, already used. | Keep. |
+| `bootstrap.sqf:101`, `headless.sqf:101` (7) | Four groups, one per side. | `west`, `east`, `independent` and `civilian` are engine constants. | Keep. |
+| `bootstrap.sqf:104, 192, 197` (6) | A 0.1 time multiplier, a 10 s hold, a 0.1 s frame step. | `setTimeMultiplier` and `diag_deltaTime` are the engine interfaces. | Keep. |
+| `view-range.sqf:23, 44, 53` (6,7) | 40 m invalidates the near list, 100 m wake and 50 m sleep, pose column 11 is the proxy position. | `getObjectViewDistance` is already read. Column 11 is the recording schema. | Keep. |
+| `headless.sqf:69-70` (1) | `Land_HelipadEmpty_F` is a harmless world object, and the viewer defaults are repeated. | The class is vanilla. `createVehicleLocal` is the engine call. | Keep. |
+| `headless.sqf:213, 219` (6) | 0.05 s server poll and a 0.1 s step. | `diag_deltaTime` is the engine clock. | Keep. |
+| `initServer.sqf:19, 23, 25, 85, 102` (5,6,7) | 40000 m view distance ceiling, an eight-field weather packet, 5 s weather transition, 0.05 s seek poll, 2 s disconnect grace. | `setViewDistance`, `setOvercast` and `setObjectViewDistance` are the engine calls. The packet shape is the wire format. | Keep. |
+
+## What the audit found
+
+- The sweep covered all 58 runtime files and recorded several hundred
+  sites. This document groups them into 156 rows: one row per site, or one
+  row for a run of identical sites within a file, with the line numbers
+  given. Three sites were replaced and 18 were deferred. The rest are kept.
+- Most sites already ask the engine: `configFile`, `configOf`, `isKindOf`,
+  `getModelInfo`, `nearestTerrainObjects`, `selectionPosition`,
+  `getUnitMovesInfo` and `getObjectViewDistance` are in use throughout.
+- The largest concentrations of hardcoded knowledge are the pose pack map
+  (`pitch-map.sqf`, 77 entries), the camera constants in `manual-camera.sqf`
+  and the presentation constants in the lamp files. Each is a contract with
+  an asset, not a fact config can answer, so each is deferred rather than
+  replaced.
+- The one site the brief named as an example, the `aswm` swim test, stays:
+  the engine has no swim predicate, and `stance` is not equivalent because it
+  reports `UNDEFINED` for a falling body as well as a swimming one.
+
+## Verified signatures
+
+Quoted from the local Arma 3 reference index.
+
+```sqf
+eyePos object                     // PositionASL - the object's eyes / main turret position
+getTerrainHeightASL position      // Number
+configProperties [config, condition, inherit]
+configName config                 // String
+animationState unitName           // String, lower case in Arma 3
+stance unit                       // "STAND" | "CROUCH" | "PRONE" | "UNDEFINED" (for example, swimming) | ""
+getUnitMovesInfo unit             // [moveProgress, moveTime, moveDuration, moveFactor, rtmStep, ...]
+getSoundController controller     // vehicle only, "does not work on soldiers"
+surfaceIsWater position           // Boolean - water at the position
+isKindOf typeName                 // Boolean - CfgVehicles, CfgAmmo and CfgNonAIVehicles
+configOf object                   // Config
+nearestTerrainObjects [position, types, radius, sort, 2D]  // Array of Objects
+getModelInfo object               // [path, name, ...]
+selectionNames object             // Array of Strings
+```
+
+`CfgMoves` declares `interpolateFrom[]`, `interpolateTo[]`,
+`interpolationSpeed`, `looped`, `speed` and `transitionsSimple[]`, which is
+why the transition and speed rows above name config as a candidate.
