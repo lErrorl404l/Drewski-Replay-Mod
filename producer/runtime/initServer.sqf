@@ -93,8 +93,10 @@ BR102_fnc_seekPlan={
 // a moment for the session to be given up. A mission that still has a viewer
 // keeps running, and a server that has never had one is never touched: this
 // handler only runs on a disconnect.
-BR102_defaultView=viewDistance;
-BR102_defaultObjectView=objectViewDistance;
+// No view distance is read or restored here. View distance is a client
+// setting: a dedicated server states none, and reading objectViewDistance on
+// it is an error that stops this file at that line, which left the handler
+// below unregistered on every hosted replay.
 addMissionEventHandler ["HandleDisconnect",{
     params ["_unit","_id"];
     [_unit,_id] spawn {
@@ -112,16 +114,23 @@ addMissionEventHandler ["HandleDisconnect",{
                 if ((units _group) isEqualTo []) then {deleteGroup _group;};
             };
         };
-        // Forget what the session asked for and what it changed: the seek request
-        // it left queued, and the view distances it stated. Date and weather are
-        // restated by every viewing and by the replay's own environment.
+        // Forget what the session asked for: the seek request it left queued.
+        // Date and weather are restated by every viewing and by the replay's
+        // own environment.
         BR102_serverRequest=[];
-        setViewDistance BR102_defaultView;
-        setObjectViewDistance BR102_defaultObjectView;
-        // The mission ends only when no viewer is left, and it states why.
+        // The mission ends only when no viewer is left, and it states why. A
+        // mission that states an END1 ending acts on the call. A mission that
+        // states none ignores it, so the log names the route and a delayed
+        // forceEnd ends the mission anyway; that line appears only when the
+        // mission was still running five seconds after the call.
         if (allPlayers isEqualTo []) then {
-            diag_log format ["Drewski Replay Mod dedicated replay: client %1 left, no viewers remain, ending",_id];
+            diag_log format ["Drewski Replay Mod dedicated replay: client %1 left, no viewers remain, ending via endMission END1",_id];
             endMission "END1";
+            [] spawn {
+                sleep 5;
+                diag_log "Drewski Replay Mod dedicated replay: endMission did not end the mission, forceEnd";
+                forceEnd;
+            };
         } else {
             diag_log format ["Drewski Replay Mod dedicated replay: client %1 left, %2 viewer(s) remain",_id,count allPlayers];
         };

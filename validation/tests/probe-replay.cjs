@@ -419,6 +419,24 @@ function maxGapOf(record) {
     ok(/^\/\/ Probe copy:[^\n]*\nBRP_probe = true;\n/.test(shippedInit), 'the probe gate still comes first');
     equal(shippedResult.rootInit, true, 'the copy states that it shipped the root init');
 
+    // The exporter writes the group count ahead of the init it generates, and a
+    // replay whose layers divide the recording by that count cannot run without
+    // it. A shipping copy carries the stated value across; one exported before
+    // the count existed carries nothing.
+    const grouped = path.join(folder, 'grouped.Farabad.pbo');
+    savePbo(grouped, [
+        member('init.sqf', Buffer.from('private _slot=0;DR_carrierClass="DRCarrierR"+str _slot;\nBRP_bakeGroups=3;\n' + body)),
+        member('replay\\manifest.sqf', Buffer.from('[1,"Farabad","Probe",1000,15000,42,[],[0,0,0],[]]'))
+    ]);
+    const groupedCopy = path.join(folder, 'grouped-copy.Farabad.pbo');
+    probeCopy(grouped, groupedCopy, probe, [], true);
+    const groupedInit = unpack(openPbo(groupedCopy).find(entry => entry.name.toLowerCase() === 'init.sqf')).toString('utf8');
+    const baked = groupedInit.indexOf('BRP_bakeGroups=3;');
+    ok(baked > groupedInit.indexOf('BRP_probe = true;') && baked < groupedInit.indexOf('BRP_headless'),
+        'a shipping copy keeps the exporter group count ahead of the shipped init');
+    ok(!/BRP_bakeGroups/.test(shippedInit),
+        'an archive that states no group count ships none');
+
     const keptCopy = path.join(folder, 'kept.Farabad.pbo');
     const keptResult = probeCopy(input, keptCopy, probe, [], false);
     const keptInit = unpack(openPbo(keptCopy).find(entry => entry.name.toLowerCase() === 'init.sqf')).toString('utf8');
@@ -920,6 +938,12 @@ function maxGapOf(record) {
         'the engine line for a session leaving is recognised');
     ok(DISCONNECT_LINE.test('21:49:14 Player headlessclient (2) disconnected.'),
         'the numbered form is recognised');
+    ok(MISSION_END_LINE.test('21:52:01 Waiting for next game.'),
+        'the engine line for a mission that ended is recognised');
+    ok(MISSION_END_LINE.test('21:52:01 Mission probe.Altis ended'),
+        'a build that states the mission ended is recognised');
+    ok(!MISSION_END_LINE.test('21:52:01 "Drewski Replay Mod dedicated replay: client 4 left, no viewers remain, ending via endMission END1"'),
+        'our own ending line is not the evidence that the mission ended');
 
     const good = {
         joins: ['id HC554316', 'id HC554317'],
@@ -930,7 +954,7 @@ function maxGapOf(record) {
         survivorConnected: true,
         stepAdvanced: true,
         survivorEvidence: 'no end and no second disconnect, step 1000 ms to 9000 ms',
-        missionEnd: '21:52:01 Mission probe.Altis: END1'
+        missionEnd: '21:52:01 Waiting for next game.'
     };
     const rows = sessionsRows(good);
     equal(rows.map(row => row.check), ['join', 'first leave', 'no end', 'survivor', 'second leave', 'mission end'],
@@ -939,16 +963,16 @@ function maxGapOf(record) {
     const flipped = (change) => sessionsRows(Object.assign({}, good, change)).filter(row => !row.ok).map(row => row.check);
     equal(flipped({ joins: ['id 2'] }), ['join'], 'one session is not two');
     equal(flipped({ firstLeave: 'nothing' }), ['first leave'], 'a leave the engine never stated fails');
-    equal(flipped({ endedEarly: '21:49:20 Mission probe.Altis: END1' }), ['no end'],
+    equal(flipped({ endedEarly: '21:49:20 Waiting for next game.' }), ['no end'],
         'an end while a session remains fails');
     equal(flipped({ survivorConnected: false }), ['survivor'], 'a second disconnect fails the survivor row');
     equal(flipped({ stepAdvanced: false }), ['survivor'], 'a replay that stops fails');
     equal(flipped({ secondLeave: null }), ['second leave'], 'the second leave must be stated');
-    equal(flipped({ missionEnd: 'nothing here' }), ['mission end'], 'a missing END1 fails');
+    equal(flipped({ missionEnd: 'nothing here' }), ['mission end'], 'a missing end line fails');
 
     // The control reproduces the old behaviour on the same mission: the pre-fix
     // handler ends it while a session is still connected.
-    const control = sessionsRows(Object.assign({}, good, { control: true, endedEarly: '21:49:20 Mission probe.Altis: END1' }));
+    const control = sessionsRows(Object.assign({}, good, { control: true, endedEarly: '21:49:20 Waiting for next game.' }));
     equal(control.map(row => row.check), ['join', 'first leave', 'control end'],
         'the control states three rows and stops at the end it provoked');
     equal(control.filter(row => row.ok).length, 3, 'a control that ends early passes');
