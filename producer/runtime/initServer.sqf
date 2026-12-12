@@ -98,9 +98,15 @@ BR102_fnc_seekPlan={
 // it is an error that stops this file at that line, which left the handler
 // below unregistered on every hosted replay.
 addMissionEventHandler ["HandleDisconnect",{
-    params ["_unit","_id"];
-    [_unit,_id] spawn {
-        params ["_unit","_id"];
+    // The numeric id is not stated: a Number above 16777216 loses precision
+    // and prints in scientific notation, so it names nothing in the log. The
+    // uid and the name travel with it and are captured here, because the unit
+    // is gone by the time the release below runs.
+    params ["_unit"];
+    private _uid=_this param [2,"unknown"];
+    private _name=_this param [3,"unknown"];
+    [_unit,_name,_uid] spawn {
+        params ["_unit","_name","_uid"];
         sleep 2;
         // Release what the session owned, so nothing it created is driven by the
         // next viewing. Its group goes with its units; a group that still holds
@@ -124,7 +130,7 @@ addMissionEventHandler ["HandleDisconnect",{
         // forceEnd ends the mission anyway; that line appears only when the
         // mission was still running five seconds after the call.
         if (allPlayers isEqualTo []) then {
-            diag_log format ["Drewski Replay Mod dedicated replay: client %1 left, no viewers remain, ending via endMission END1",_id];
+            diag_log format ["Drewski Replay Mod dedicated replay: client %1 (%2) left, no viewers remain, ending via endMission END1",_name,_uid];
             endMission "END1";
             [] spawn {
                 sleep 5;
@@ -132,7 +138,7 @@ addMissionEventHandler ["HandleDisconnect",{
                 forceEnd;
             };
         } else {
-            diag_log format ["Drewski Replay Mod dedicated replay: client %1 left, %2 viewer(s) remain",_id,count allPlayers];
+            diag_log format ["Drewski Replay Mod dedicated replay: client %1 (%2) left, %3 viewer(s) remain",_name,_uid,count allPlayers];
         };
     };
     false
