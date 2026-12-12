@@ -12,6 +12,73 @@ BRP_fnc_smoothPosition={
     if (_gap<=0 || {_gap>2000} || {_p0 isEqualTo _p1}) exitWith {+_p0};
     _p0 vectorAdd ((_p1 vectorDiff _p0) vectorMultiply (_f max 0 min 1))
 };
+// The swim moves, from the game's own move config. Every swimming animation file
+// lives under the swim folder, so a walk of the male and female move trees names
+// every swimming state the engine can be in, including a treading move this file
+// has never seen. The set is built once and cached: a config walk is not a
+// per-frame cost. A transition is named with both states joined by an underscore,
+// so each part is tested as well.
+BRP_fnc_swimMoveWalk = {
+    params ["_cfg","_set","_depth"];
+    if (_depth>3) exitWith {};
+    {
+        if ("swm" in toLower (getText (_x >> "file"))) then {_set set [toLower configName _x,true];};
+        [_x,_set,_depth+1] call BRP_fnc_swimMoveWalk;
+    } forEach configClasses _cfg;
+};
+BRP_fnc_swimMoveSet = {
+    private _set=missionNamespace getVariable ["BRP_swimMoveSet",false];
+    if (_set isEqualType createHashMap) exitWith {_set};
+    _set=createHashMap;
+    {if (isClass _x) then {[_x,_set,0] call BRP_fnc_swimMoveWalk;};} forEach [
+        configFile >> "CfgMovesMaleSdr",
+        configFile >> "CfgMovesFemaleSdr"
+    ];
+    missionNamespace setVariable ["BRP_swimMoveSet",_set];
+    diag_log format ["DREWSKI_SWIM|moves=%1|note=swimming moves named by a config walk over the move trees",count (keys _set)];
+    _set
+};
+BRP_fnc_swimName = {
+    params ["_name","_set"];
+    if (_name=="") exitWith {false};
+    if (_name in _set) exitWith {true};
+    if (!("_" in _name)) exitWith {false};
+    private _hit=false;
+    {if (_x in _set) exitWith {_hit=true;};} forEach (_name splitString "_");
+    _hit
+};
+// True for a body the engine is holding in water, decided from the move the
+// engine reports and the recorded clip the runtime asked it to play. A state
+// this config walk does not name, such as an empty string or a blend the engine
+// has not resolved yet, keeps the previous class, so one frame cannot move an
+// actor between the two counters.
+BRP_fnc_swimState = {
+    params ["_o"];
+    private _set=call BRP_fnc_swimMoveSet;
+    private _move=toLower (animationState _o);
+    private _clip=toLower (_o getVariable ["BRP_animation",""]);
+    private _known=(_move!="" || {_clip!=""});
+    private _swim=if (_known) then {
+        ([_move,_set] call BRP_fnc_swimName) || {[_clip,_set] call BRP_fnc_swimName}
+    } else {
+        _o getVariable ["BRP_swimClass",false]
+    };
+    // One line per classification change, and one per move first seen while
+    // swimming, capped so a replay with many swimmers cannot flood the log.
+    private _was=_o getVariable ["BRP_swimClass",-1];
+    private _seen=_o getVariable ["BRP_swimSeen",[]];
+    private _changed=(_was isEqualType true && {_was!=_swim});
+    if ((_changed || {_swim && {!(_move in _seen)}}) && {(missionNamespace getVariable ["BRP_swimLog",0])<60}) then {
+        missionNamespace setVariable ["BRP_swimLog",(missionNamespace getVariable ["BRP_swimLog",0])+1];
+        if (!(_move in _seen) && {count _seen<24}) then {_seen pushBack _move;};
+        private _cls=["dry","swim"] select _swim;
+        private _why=["move","change"] select _changed;
+        diag_log format ["DREWSKI_SWIM|id=%1|class=%2|move=%3|clip=%4|known=%5|why=%6",_o getVariable ["BRP_id",-1],_cls,_move,_clip,_known,_why];
+    };
+    _o setVariable ["BRP_swimSeen",_seen];
+    _o setVariable ["BRP_swimClass",_swim];
+    _swim
+};
 BRP_fnc_placeActor={
     params ["_o","_a","_b","_f","_gap","_dir","_up"];
     if (isNull _o) exitWith {};
@@ -19,11 +86,10 @@ BRP_fnc_placeActor={
     private _curve=if (_o isKindOf "CAManBase") then {[]} else {_o getVariable ["BRP_vehiclePose",[]]};
     // A swimming body is placed horizontally only. Arma's buoyancy holds it on
     // the water surface the replay is played on, and a recorded height fights
-    // that, because the wave phase was never recorded. The water is read from
-    // the engine's own state: every swim move is named Aswm*, so the current
-    // move states it. `underwater` alone is not enough: it is true only when the
-    // body is fully submerged and is documented as unreliable for men.
-    private _swim=(_o isKindOf "CAManBase") && {simulationEnabled _o} && {"aswm" in toLower (animationState _o)};
+    // that, because the wave phase was never recorded. The class is decided once
+    // per placement and used by every branch below, so a body cannot be counted
+    // in both the dry pair and the swim pair.
+    private _swim=if ((_o isKindOf "CAManBase") && {simulationEnabled _o}) then {[_o] call BRP_fnc_swimState} else {false};
     private _pos=if (count _curve==5) then {+(_curve select 0)} else {[_a,_b,_f,_gap,[3, 11] select (_world)] call BRP_fnc_smoothPosition};
     if (!_world) then {_pos=[_pos] call BRP_fnc_worldPosition;};
     if (count _curve!=5) then {
