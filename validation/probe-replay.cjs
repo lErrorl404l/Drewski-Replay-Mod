@@ -2101,5 +2101,6 @@ module.exports = {
     wedgeFacts,
     seekOk, seekMeasured, seekExpected,
     runtimePlan, checkoutRevision, archiveRevision,
+    SHIPPED, shippedRuntime, worldOf,
     FRAME_CEILING_MS, CLOCK_SHARE, LOAD_ALLOWANCE, RUN_SLACK, DEFAULT_TIMEOUT
 };
