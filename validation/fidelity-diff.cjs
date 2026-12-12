@@ -175,7 +175,7 @@ function readRecording(file) {
         }
         entry.samples = unique;
     }
-    return { file: path.basename(file), durationMs: durationOf(entries), actors };
+    return { file: path.basename(file), durationMs: durationOf(entries), origin: originOf(entries), actors };
 }
 
 function durationOf(entries) {
@@ -183,6 +183,19 @@ function durationOf(entries) {
     if (manifest === undefined) return null;
     const found = unpack(manifest).toString('utf8').match(/^\s*\[\s*1\s*,\s*"[^"]*"\s*,\s*"[^"]*"\s*,\s*(\d+)/);
     return found ? Number(found[1]) : null;
+}
+
+// The replay origin the runtime states its samples from, so a coordinate above
+// a million does not reach the report in exponent form.
+function originOf(entries) {
+    const manifest = entries.find(entry => entry.name.toLowerCase() === 'replay\\manifest.sqf');
+    if (manifest === undefined) return [0, 0, 0];
+    const text = unpack(manifest).toString('utf8');
+    const found = text.match(/^\s*\[\s*1\s*,\s*"[^"]*"\s*,\s*"[^"]*"\s*,\s*\d+\s*,\s*[^,]+\s*,\s*[^,]+\s*,\s*\[[^\]]*\]\s*,\s*\[([-\d.,\s]*)\]/);
+    if (found === null) return [0, 0, 0];
+    const axis = found[1].split(',').map(value => Number(value.trim()));
+    if (axis.length !== 3 || axis.some(value => !Number.isFinite(value))) return [0, 0, 0];
+    return axis;
 }
 
 // ---------------------------------------------------------------- the samples
@@ -227,7 +240,7 @@ function parseLine(line) {
     };
 }
 
-function parseFidLines(text) {
+function parseFidLines(text, origin) {
     const samples = [];
     const census = new Set();
     let cut = 0;
@@ -246,6 +259,9 @@ function parseFidLines(text) {
         if (sample === null) {
             if (!line.includes('FID|limit|') && !line.includes('FID|end|')) cut += 1;
             continue;
+        }
+        if (origin !== undefined && origin !== null) {
+            sample.pos = sample.pos.map((value, axis) => value + origin[axis]);
         }
         samples.push(sample);
     }
@@ -599,7 +615,7 @@ function run(options) {
     if (!fs.existsSync(options.recording)) throw bad('no file at ' + path.resolve(options.recording));
     if (!fs.existsSync(options.report)) throw bad('no file at ' + path.resolve(options.report));
     const recording = readRecording(options.recording);
-    const parsed = parseFidLines(fs.readFileSync(options.report, 'utf8'));
+    const parsed = parseFidLines(fs.readFileSync(options.report, 'utf8'), recording.origin);
     const summary = compare(recording, parsed);
     const rows = verdictRows(summary, options.limits);
     const pass = rows.every(row => row.ok);

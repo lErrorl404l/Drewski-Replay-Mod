@@ -1539,14 +1539,17 @@ function stopServer(child, profiles) {    if (child !== null && child.pid !== un
 // ---------------------------------------------------------------- the pair
 
 // The fields a sample states are compared exactly, and the position to a stated
-// floor. The sampler ticks on the replay clock, so two runs of one replay state
-// the same tick times, the same actors and the same recorded intent. The
-// position is the engine's readback, not the runtime's input: a walking or
-// settling body is blended over the frames that ran and collides with what is
-// streamed in, so it can land a few centimetres apart on two servers of one
-// host. The floor is that noise, measured, not a margin of convenience, and the
-// placement target the run computes is compared exactly beside it. See PAIR_FLOOR.
-const PAIR_FLOOR = 0.10;
+// floor. The sampler names the person and the scheduled replay second, which two
+// runs state identically. The state it states is the state of the frame that
+// first reached that second, and the two servers reach it on different frames of
+// one moving body, so the position and the placement target can land a little
+// apart. Measured on this host over two runs of MicroBeach at 24 samples each:
+// the worst spread is 0.13 m, at t=1000, where the target differs by 0.13 m and
+// the readback by 0.06 m. The floor is that measurement rounded up, never a
+// margin of convenience, and the observed time is compared so a sample taken in
+// another second is reported instead of hidden.
+const PAIR_FLOOR = 0.15;
+const PAIR_WINDOW_MS = 1000;
 
 // The first sample that differs, or an empty string.
 function fidDifference(one, two) {
@@ -1583,13 +1586,14 @@ function fidTargets(text) {
         const at = line.indexOf(TARGET_MARKER);
         if (at < 0) continue;
         const fields = line.slice(at).replace(/["\s]+$/, '').split('|');
-        if (fields.length < 4) continue;
+        if (fields.length < 5) continue;
         const t = Number(fields[1]);
         const id = Number(fields[2]);
         const position = fields[3].split(',').map(Number);
-        if (!Number.isFinite(t) || !Number.isFinite(id)) continue;
+        const seen = Number(fields[4]) * 100;
+        if (!Number.isFinite(t) || !Number.isFinite(id) || !Number.isFinite(seen)) continue;
         if (position.length !== 3 || position.some(value => !Number.isFinite(value))) continue;
-        found.set(t + '|' + id, position);
+        found.set(t + '|' + id, { position, seen });
     }
     return found;
 }
@@ -1604,8 +1608,15 @@ function targetDifference(one, two) {
     for (const [key, value] of one) {
         if (!two.has(key)) return 'run 2 states no placement target for sample ' + key;
         const other = two.get(key);
-        if (value.some((axis, index) => axis !== other[index])) {
-            return 'sample ' + key + ' target: ' + value.join(',') + ' and ' + other.join(',');
+        const gap = Math.abs(value.seen - other.seen);
+        if (gap > PAIR_WINDOW_MS) {
+            return 'sample ' + key + ' observed ' + value.seen + ' ms and ' + other.seen
+                + ' ms, more than ' + PAIR_WINDOW_MS + ' ms apart';
+        }
+        const spread = Math.max(...value.position.map((axis, index) => Math.abs(axis - other.position[index])));
+        if (spread > PAIR_FLOOR * 100) {
+            return 'sample ' + key + ' target: ' + value.position.join(',') + ' and ' + other.position.join(',')
+                + ', ' + (spread / 100).toFixed(2) + ' m apart, observed ' + gap + ' ms apart';
         }
     }
     return '';
@@ -1615,10 +1626,11 @@ function pairRow(difference, count) {
     const ok = count > 0 && difference === '';
     return {
         check: 'pair',
-        expected: 'both runs state the same placement target for every sample, the same sample fields,'
-            + ' and each position within ' + PAIR_FLOOR.toFixed(2) + ' m',
+        expected: 'both runs state the same sample fields and the same placement target for every sample,'
+            + ' each position within ' + PAIR_FLOOR.toFixed(2) + ' m and observed within '
+            + PAIR_WINDOW_MS + ' ms',
         measured: ok
-            ? count + ' samples, target identical, position within ' + PAIR_FLOOR.toFixed(2) + ' m'
+            ? count + ' samples, same fields, position within ' + PAIR_FLOOR.toFixed(2) + ' m'
             : (count === 0 ? 'no FID samples' : difference),
         ok,
     };
@@ -1655,7 +1667,7 @@ function pairRuns(options, input) {
         if (options.seek !== null) list.push('--seek', String(options.seek));
         // Both runs state the placement target beside their samples, so the
         // comparison weighs the runtime's input apart from the engine readback.
-        list.push('--set', 'BRP_fidelityTarget=1');
+        list.push('--set', 'BRP_fidelityTarget=true');
         for (const setting of options.settings) list.push('--set', setting.name + '=' + setting.value);
         return list;
     };

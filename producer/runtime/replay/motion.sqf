@@ -57,7 +57,7 @@ BRP_fnc_placeActor={
     // blends or collides the object. A pair run compares it between two servers:
     // it is pure arithmetic on recorded data, so two runs of one replay must state
     // it identically. Gated, because a normal replay has no reader for it.
-    if (missionNamespace getVariable ["BRP_fidelityTarget",false]) then {_o setVariable ["BRP_placeTarget",+_pos];};
+    if ((missionNamespace getVariable ["BRP_fidelityTarget",false]) isEqualTo true) then {_o setVariable ["BRP_placeTarget",+_pos];};
     if (_o isKindOf "CAManBase") then {
         // One coherent transform update instead of separate teleport/direction/
         // velocity mutations during native skeletal blending. customCenter [0,0,0]

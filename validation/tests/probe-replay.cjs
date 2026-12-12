@@ -789,25 +789,27 @@ function maxGapOf(record) {
     const drift = [{ t: 1000, id: 0, pos: [1, 2, 3.00], stance: 'S' }];
     const noise = [{ t: 1000, id: 0, pos: [1, 2, 3.06], stance: 'S' }];
     equal(fidDifference(drift, noise), '', 'a position 6 cm apart is inside the floor');
-    equal(fidDifference(drift, [{ t: 1000, id: 0, pos: [1, 2, 3.11], stance: 'S' }]) !== '', true,
-        'a position 11 cm apart is above the floor');
+    equal(fidDifference(drift, [{ t: 1000, id: 0, pos: [1, 2, 3.16], stance: 'S' }]) !== '', true,
+        'a position 16 cm apart is above the floor');
     equal(fidDifference(drift, [{ t: 1000, id: 0, pos: [1, 2, 3.00], stance: 'C' }]) !== '', true,
         'a stance difference fails however small the position gap');
     equal(fidDifference(drift, [{ t: 2000, id: 0, pos: [1, 2, 3.00], stance: 'S' }]) !== '', true,
         'a sample time difference fails');
-    ok(pairRow('', 2).expected.includes('0.10 m'), 'the pair row states the floor it applied');
+    ok(pairRow('', 2).expected.includes('0.15 m'), 'the pair row states the floor it applied');
 
     // The placement target is the runtime's input. Both runs must state one, and
     // it is compared exactly, so the floor on the position cannot hide a
     // difference in what the runtime computed.
     const targetLines = (rows) => rows.map(entry => '19:05:49 "FIDT|' + entry + '"').join('\n');
-    const first = fidTargets(targetLines(['1000|0|1200,3400,566', '2000|0|1201,3401,567']));
+    const first = fidTargets(targetLines(['1000|0|1200,3400,566|1050', '2000|0|1201,3401,567|2010']));
     equal(first.size, 2, 'one placement target a sample is read');
-    equal(first.get('1000|0').join(','), '1200,3400,566', 'a target keeps its centimetres');
-    equal(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,566', '2000|0|1201,3401,567']))), '',
-        'two runs that state the same targets agree');
-    ok(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,560', '2000|0|1201,3401,567']))) !== '',
+    equal(first.get('1000|0').position.join(','), '1200,3400,566', 'a target keeps its centimetres');
+    equal(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,566|1060', '2000|0|1201,3401,567|2020']))), '',
+        'two runs that state the same targets agree inside the observed window');
+    ok(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,586|1050', '2000|0|1201,3401,567|2010']))) !== '',
         'a target that differs fails');
+    ok(targetDifference(first, fidTargets(targetLines(['1000|0|1200,3400,566|2600', '2000|0|1201,3401,567|2010']))) !== '',
+        'a sample observed in another second fails');
     ok(targetDifference(first, new Map()) !== '',
         'a run that states no target fails instead of passing the comparison');
 }

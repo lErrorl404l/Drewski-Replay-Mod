@@ -100,10 +100,16 @@ BRP_fnc_fidelityLine = {
     // it happened to be taken on. A frame lands wherever the host gets to it, so
     // the observed time differs between two runs of one replay; the scheduled
     // time does not, which is what lets two runs be compared exactly.
+    // The position is stated from the replay origin: `str` writes a whole number
+    // past a million in exponent form, which keeps only four significant figures,
+    // so an absolute ASL coordinate would lose the centimetre the line exists to
+    // compare. fidelity-diff adds the manifest's origin back.
+    private _base = missionNamespace getVariable ["BRP_origin",[0,0,0]];
+    private _point = _pos vectorDiff _base;
     private _line = format ["FID|%1|%2|%3|%4|%5|%6|%7",
         str (1000 * floor (BRP_time / 1000)),
         str _id,
-        (str (round ((_pos select 0) * 100))) + "," + (str (round ((_pos select 1) * 100))) + "," + (str (round ((_pos select 2) * 100))),
+        (str (round ((_point select 0) * 100))) + "," + (str (round ((_point select 1) * 100))) + "," + (str (round ((_point select 2) * 100))),
         _stance,
         [_engineAnim] call BRP_fnc_fidelityShort,
         _life,
@@ -115,15 +121,17 @@ BRP_fnc_fidelityLine = {
     // runtime asked for, so a pair can tell a deterministic input difference from
     // an engine readback that moves with frame timing. Its own marker, because a
     // reader of FID lines must not mistake it for a sample.
-    if (missionNamespace getVariable ["BRP_fidelityTarget",false]) then {
+    if ((missionNamespace getVariable ["BRP_fidelityTarget",false]) isEqualTo true) then {
         private _target = _o getVariable ["BRP_placeTarget",[]];
         if (count _target >= 3) then {
-            diag_log format ["FIDT|%1|%2|%3,%4,%5",
+            private _wanted = _target vectorDiff _base;
+            diag_log format ["FIDT|%1|%2|%3,%4,%5|%6",
                 str (1000 * floor (BRP_time / 1000)),
                 str _id,
-                str (round ((_target select 0) * 100)),
-                str (round ((_target select 1) * 100)),
-                str (round ((_target select 2) * 100))];
+                str (round ((_wanted select 0) * 100)),
+                str (round ((_wanted select 1) * 100)),
+                str (round ((_wanted select 2) * 100)),
+                str (round (BRP_time / 100))];
         };
     };
     BRP_fidelityLines = BRP_fidelityLines + 1;
