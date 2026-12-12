@@ -942,8 +942,20 @@ function maxGapOf(record) {
         'the engine line for a mission that ended is recognised');
     ok(MISSION_END_LINE.test('21:52:01 Mission probe.Altis ended'),
         'a build that states the mission ended is recognised');
-    ok(!MISSION_END_LINE.test('21:52:01 "Drewski Replay Mod dedicated replay: client 4 left, no viewers remain, ending via endMission END1"'),
+    ok(!MISSION_END_LINE.test('21:52:01 "Drewski Replay Mod dedicated replay: client Player (76561198000000000) left, no viewers remain, ending via endMission END1"'),
         'our own ending line is not the evidence that the mission ended');
+
+    // 20. The identity the runtime states survives the log. A Number above
+    // 16777216 cannot be printed exactly, so the runtime states the name and
+    // the uid, and the harness accepts only that form.
+{
+    const left = '21:52:01 "Drewski Replay Mod dedicated replay: client Player (76561198000000000) left, 1 viewer(s) remain"';
+    const m = LEFT_LINE.exec(left);
+    ok(m && m[1] === 'Player' && m[2] === '76561198000000000' && m[3] === '1',
+        'the name, the uid and the remaining count are all read from the line');
+    ok(!LEFT_LINE.test('21:52:01 "Drewski Replay Mod dedicated replay: client 1.62314e+09 left, 1 viewer(s) remain"'),
+        'a scientific-notation id is not accepted as the identity');
+}
 
     const good = {
         joins: ['id HC554316', 'id HC554317'],

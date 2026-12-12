@@ -1799,8 +1799,10 @@ const CONNECTED_ANY = /Player \S+(?: \(\d+\))? connected \(id=([^)]+)\)/;
 const SESSION_EVENT_MS = 120000;
 // The fix states the viewer count itself, so the proof reads the fix and not
 // the engine's wording. `left, <n> viewer(s) remain` and
-// `left, no viewers remain, ending` are the two forms the runtime writes.
-const LEFT_LINE = /client (-?\d+) left, (?:(\d+) viewer\(s\) remain|no viewers remain, ending(?: via endMission (END\d+))?)/;
+// `left, no viewers remain, ending` are the two forms the runtime writes. The
+// identity is the name and the uid in brackets: the numeric id cannot be
+// printed exactly, so a bare number is not accepted here.
+const LEFT_LINE = /client (.+?) \(([^)]*)\) left, (?:(\d+) viewer\(s\) remain|no viewers remain, ending(?: via endMission (END\d+))?)/;
 const CONNECTED_NAME = 'Player ';
 // The engine's own statement that the mission is over. This host's dedicated
 // server prints `Waiting for next game.` when a mission ends under -autoInit,
