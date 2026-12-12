@@ -25,12 +25,15 @@ BRP_fnc_lightApply={
         _values pushBack parseNumber _text;
     };
     _values params ["_year","_month","_day","_hour","_minute"];
-    private _leap=_year mod 4==0 && {_year mod 100!=0 || {_year mod 400==0}};
-    private _days=[31,[28, 29] select (_leap),31,30,31,30,31,31,30,31,30,31];
     if (_year<1900 || {_year>2100} || {_month<1 || {_month>12}} || {_day<1} || {_hour>23} || {_minute>59}) then {_valid=false;};
-    if (_month>=1 && {_month<=12} && {_day>(_days select (_month-1))}) then {_valid=false;};
-    // Arma's calendar omits Dec 31 in leap years; avoid silently selecting Jan 1.
-    if (_leap && {_month==12} && {_day==31}) then {_valid=false;};
+    // The engine owns the calendar. dateToNumber maps the date to a year
+    // fraction and numberToDate maps it back, so a day the game does not have
+    // (Dec 31 in a leap year, or Feb 29 in a common year) comes back as a
+    // different date. No month table is needed.
+    if (_valid) then {
+        private _echo=numberToDate [_year,dateToNumber _values];
+        if ((_echo select [0,3]) isNotEqualTo (_values select [0,3])) then {_valid=false;};
+    };
     if (!_valid) exitWith {BRP_lightMessage="Invalid date/time (Arma omits Dec 31 in leap years)";};
     BRP_lightDate=+_values; BRP_lightOverride=true; setDate BRP_lightDate;
     if (isMultiplayer && {!isServer} && {count BR91_recordedWeather==8}) then {BRP_environmentPending=+BR91_recordedWeather; [false] call BRP_fnc_applyEnvironment;};

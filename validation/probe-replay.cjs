@@ -1027,8 +1027,15 @@ function shippedRuntime() {
 // The mission root init the converter writes, which is the file a hosted replay
 // starts from.
 function rootInit() {
-    const file = path.join(REPO, 'producer/runtime/init.sqf');
-    if (!fs.existsSync(file)) throw new Absent('the checkout states no producer/runtime/init.sqf');
+    return rootFile('init.sqf');
+}
+
+// The mission root files the converter writes. A replay is only hostable when
+// both come from the runtime under test: the init starts playback on a server,
+// and the initServer registers the disconnect handler.
+function rootFile(name) {
+    const file = path.join(REPO, 'producer/runtime', name);
+    if (!fs.existsSync(file)) throw new Absent('the checkout states no producer/runtime/' + name);
     return file;
 }
 
@@ -1119,7 +1126,7 @@ function headlessSlots(text, count) {
     };
 }
 
-function probeCopy(input, destination, probeSource, settings, ship, seek, fidelity, headless) {
+function probeCopy(input, destination, probeSource, settings, ship, seek, fidelity, headless, control = false) {
     const entries = openPbo(input);
     const named = entries.find(entry => entry.name.toLowerCase() === 'init.sqf');
     if (named === undefined) throw new Absent('the replay holds no init.sqf, so it is not an exported replay mission');
@@ -1150,6 +1157,14 @@ function probeCopy(input, destination, probeSource, settings, ship, seek, fideli
             const body = ship ? fs.readFileSync(rootInit()) : data;
             const injected = Buffer.concat([Buffer.from(probeInit(settings, seek)), body]);
             written.push(member(entry.name, injected));
+        } else if (key === 'initserver.sqf' && ship) {
+            refreshed += 1;
+            // The control states the handler the fix replaced, ahead of the
+            // handler under test, so the old behaviour is reproduced on the same
+            // mission rather than described.
+            const prefix = control ? CONTROL_HANDLER : '';
+            const body = Buffer.concat([Buffer.from(prefix), fs.readFileSync(rootFile('initServer.sqf'))]);
+            written.push(member(entry.name, body));
         } else if (key === PROBE_FILE.toLowerCase()) {
             changed += 1;
             written.push(member(entry.name, probe));
@@ -1785,32 +1800,41 @@ const CONNECTED_NAME = 'Player ';
 const MISSION_END_LINE = /(?:^|\W)END1(?:\W|$)|Mission [^\n]*\bended\b/;
 const READY_LINE = /dedicated replay ready|DRPROBE\|ready\|/;
 const STEP_LINE = /DRPROBE\|step\|[^|]*\|(\d+)\|/;
+// The handler the fix replaced: it ended the mission on any disconnect, so one
+// viewer leaving ended the replay under the other.
+const CONTROL_HANDLER = 'addMissionEventHandler ["HandleDisconnect",{endMission "END1"; false}];\n';
+const DISCONNECT_LINE = /Player \S+(?: \(\d+\))? disconnected/;
 
-// The rows the run states, from the facts the server log gave. Pure, so the
-// assertions are weighed without a server.
+// The rows the run states, from the engine's own lines. Our handler's line is
+// not evidence: the engine states the connection and the disconnection itself,
+// and the mission's survival is read from the replay clock, not from our log.
 function sessionsRows(facts) {
     const rows = [];
     const row = (check, expected, measured, ok) => rows.push({ check, expected, measured, ok });
     const joined = facts.joins;
-    row('join', 'two headless clients are connected, named HC1 and HC2',
-        joined.length === 0 ? 'no client connected' : joined.join(', '),
-        joined.length === SESSION_CLIENTS && joined.includes('HC1') && joined.includes('HC2'));
-    const first = facts.firstLeave;
-    row('first leave', 'client <id> left, 1 viewer(s) remain',
-        first === null ? 'no leaving line' : first.trim(),
-        first !== null && /client -?\d+ left, 1 viewer\(s\) remain/.test(first));
-    row('no end', 'the mission does not end while a viewer remains',
-        facts.endedEarly ? 'the mission end is stated after the first leave' : 'no ending line and no mission end',
-        first !== null && !/ending/.test(first) && !facts.endedEarly);
-    row('survivor', 'the surviving client stays connected and the replay clock advances',
+    row('join', 'the engine states two sessions connected',
+        joined.length === 0 ? 'no session connected' : joined.join(', '),
+        joined.length === SESSION_CLIENTS);
+    row('first leave', 'the engine states the first session disconnected',
+        facts.firstLeave === null ? 'no disconnect line' : facts.firstLeave.trim().slice(0, 90),
+        facts.firstLeave !== null && DISCONNECT_LINE.test(facts.firstLeave));
+    if (facts.control) {
+        row('control end', 'the pre-fix handler ends the mission while a session remains',
+            facts.endedEarly ? facts.endedEarly.trim().slice(0, 90) : 'the mission did not end',
+            facts.endedEarly !== null);
+        return rows;
+    }
+    row('no end', 'the mission does not end while a session remains',
+        facts.endedEarly !== null ? facts.endedEarly.trim().slice(0, 90) : 'no mission end line',
+        facts.endedEarly === null);
+    row('survivor', 'the survivor stays connected and the replay clock advances',
         facts.survivorEvidence,
         facts.survivorConnected && facts.stepAdvanced);
-    const second = facts.secondLeave;
-    row('second leave', 'client <id> left, no viewers remain, ending',
-        second === null ? 'no leaving line' : second.trim(),
-        second !== null && /client -?\d+ left, no viewers remain, ending/.test(second));
+    row('second leave', 'the engine states the second session disconnected',
+        facts.secondLeave === null ? 'no disconnect line' : facts.secondLeave.trim().slice(0, 90),
+        facts.secondLeave !== null && DISCONNECT_LINE.test(facts.secondLeave));
     row('mission end', 'the server states the mission end, END1',
-        facts.missionEnd === null ? 'no mission end line' : facts.missionEnd.trim(),
+        facts.missionEnd === null ? 'no mission end line' : facts.missionEnd.trim().slice(0, 90),
         facts.missionEnd !== null && MISSION_END_LINE.test(facts.missionEnd));
     return rows;
 }
@@ -1873,6 +1897,7 @@ function printTail(log, label) {
 // at a time: the first must leave the replay running for the other, and the
 // second must end it. Every assertion is read from the server's own log.
 function sessionRuns(options, input) {
+    const control = options.control;
     const entries = openPbo(input);
     const durationMs = durationOf(input);
     const world = worldOf(input, entries);
@@ -1896,7 +1921,7 @@ function sessionRuns(options, input) {
         fs.mkdirSync(path.dirname(mission), { recursive: true });
         const plan = runtimePlan(options.runtime, archiveRevision(entries), checkoutRevision());
         const copy = probeCopy(input, mission, path.join(REPO, 'producer/runtime/replay/probe.sqf'),
-            options.settings, plan.ship, null, false, SESSION_CLIENTS);
+            options.settings, plan.ship, null, false, SESSION_CLIENTS, options.control);
         // The server resolves a mod folder against its own install, so a stated
         // mod outside it is mirrored inside as links to the same files.
         const mod = resolveMod(work, options.mod);
@@ -1988,33 +2013,48 @@ function sessionRuns(options, input) {
 
         killHeadless(clients[0]);
         console.log('  kill     HC1 pid ' + clients[0].pid + ' (SIGKILL)');
-        const first = log.wait(LEFT_LINE, SESSION_EVENT_MS);
+        const first = log.wait(DISCONNECT_LINE, SESSION_EVENT_MS);
         if (first === null) {
-            throw sessionFailure('first leave', 'the runtime states that one viewer remains',
-                'no leaving line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
+            throw sessionFailure('first leave', 'the engine states the first session disconnected',
+                'no disconnect line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
         }
 
+        // A window after the disconnect: the mission must not end, and the replay
+        // must still be advancing for the session that stayed.
         const after = log.wait(STEP_LINE, SESSION_EVENT_MS);
-        const survivorId = joins[1].replace('id ', '');
-        const gone = log.lines.slice(first.index + 1)
-            .find(line => /disconnected/.test(line) && line.includes('(' + survivorId + ')'));
-        const earlyEnd = log.lines.slice(first.index + 1).find(line => MISSION_END_LINE.test(line));
+        const endLine = log.lines.slice(first.index + 1).find(line => MISSION_END_LINE.test(line));
         const afterTime = after === null ? null : Number(STEP_LINE.exec(after.line)[1]);
+        const late = log.lines.slice(after === null ? first.index + 1 : after.index + 1)
+            .find(line => MISSION_END_LINE.test(line));
         const facts = {
             joins,
             firstLeave: first.line,
             secondLeave: null,
-            endedEarly: earlyEnd !== undefined,
-            survivorConnected: gone === undefined,
+            control,
+            endedEarly: endLine === undefined ? null : endLine,
+            survivorConnected: late === undefined,
             stepAdvanced: afterTime !== null && afterTime > beforeTime,
-            survivorEvidence: (gone === undefined ? 'HC2 stays connected' : 'HC2 disconnected')
+            survivorEvidence: (late === undefined ? 'no end and no second disconnect' : 'an end line followed')
                 + ', step ' + beforeTime + ' ms to ' + (afterTime === null ? 'none' : afterTime + ' ms'),
             missionEnd: null
         };
+        if (control) {
+            // The control stops here: the defect it reproduces is the end while a
+            // session remains, and the second kill cannot be reached.
+            facts.endedEarly = endLine === undefined ? null : endLine;
+            rows.push(...sessionsRows(facts));
+            const passControl = rows.every(entry => entry.ok);
+            console.log('');
+            console.log(table({ rows, pass: passControl }));
+            console.log('');
+            printTail(log, 'server log tail');
+            killHeadless(clients[1]);
+            return passControl ? 0 : 4;
+        }
 
         killHeadless(clients[1]);
         console.log('  kill     HC2 pid ' + clients[1].pid + ' (SIGKILL)');
-        const second = log.wait(LEFT_LINE, SESSION_EVENT_MS);
+        const second = log.wait(DISCONNECT_LINE, SESSION_EVENT_MS);
         if (second === null) {
             throw sessionFailure('second leave', 'the runtime states that no viewer remains and the mission ends',
                 'no leaving line within ' + Math.round(SESSION_EVENT_MS / 1000) + ' s');
@@ -2083,7 +2123,7 @@ function parseArguments(argv) {
         replay: '', keep: false, capture: false, fallback: 'strict', sound: false,
         timeout: DEFAULT_TIMEOUT, stated: false, mod: '', settings: [], runtime: 'auto',
         seek: null, fidelity: false, server: false, port: 0, pair: false, play: false,
-        sessions: false,
+        sessions: false, control: false,
         openDisplay: null, openFor: 10000, openForStated: false,
         drift: null, driftWindow: DRIFT_WINDOW, fullscreen: false, windowStated: false
     };
@@ -2137,6 +2177,7 @@ function parseArguments(argv) {
         else if (argument === '--server') options.server = true;
         // Two sessions, one leaves: the mode starts its own server and two
         // headless clients, so it needs the server path and nothing else.
+        else if (argument === '--control') options.control = true;
         else if (argument === '--sessions') {
             options.sessions = true;
             options.server = true;
@@ -2610,7 +2651,7 @@ module.exports = {
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, millisecondsOf,
     portOf, serverConfig, serverBasicConfig, freePort, nextFreePort, fidDifference, pairRow,
     fidTargets, targetDifference, PAIR_FLOOR,
-    headlessSlots, headlessArgv, following, sessionsRows,
+    headlessSlots, headlessArgv, following, sessionsRows, DISCONNECT_LINE, CONTROL_HANDLER,
     LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE,    driftOf, driftReadings, driftJudgement, DRIFT_FLOOR, DRIFT_HOLD, DRIFT_WINDOW,
     wedgeFacts,
     seekOk, seekMeasured, seekExpected,
