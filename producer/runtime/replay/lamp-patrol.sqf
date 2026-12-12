@@ -1,11 +1,7 @@
 private _rigs=[];
-// Patrol-lamp roof probes. Each row gives a known hull family, the model-space
-// forward offset and the lateral spacing. Unknown hulls measure the bounding box.
-BR89_lampOffsets = [
-    ["rhs_btr80a_vmf",1.65,0.85],
-    ["Van_02_base_F",1.1,0.48],
-    ["SUV_01_base_F",-0.1596,0.48]
-];
+// Patrol-lamp roof probes. The model's own bounding box gives the forward
+// offset and lateral spacing, so a modded hull of the same family needs no
+// entry here.
 private _nextScan=0;
 while {BRP_running} do {
  if (diag_tickTime>=_nextScan) then {
@@ -24,18 +20,12 @@ while {BRP_running} do {
     private _parts=[];
     private _lights=[];
     private _housings=[];
-    private _fit=BR89_lampOffsets select {_truck isKindOf (_x select 0)};
-    private _forward=0.45;
-    private _spacing=0.48;
-    if (_fit isNotEqualTo []) then {
-     _forward=(_fit select 0) select 1;
-     _spacing=(_fit select 0) select 2;
-    } else {
-     // Unknown hull: probe at half the front extent and half of the half-width.
-     private _box=boundingBoxReal [_truck,0];
-     _forward=((_box select 1) select 1)*0.5;
-     _spacing=(abs ((_box select 1) select 0))*0.5;
-    };
+    // Probe at half the front reach and half of the half-width, measured from
+    // the model. A hull whose cab is longer or wider than the default is
+    // placed from its own geometry, not from its class name.
+    private _hullBox=boundingBoxReal [_truck,0];
+    private _forward=((_hullBox select 1) select 1)*0.5;
+    private _spacing=(abs ((_hullBox select 1) select 0))*0.5;
     {
      private _side=_x;
      // Cast through the entire cab; the uppermost bounding point can be an antenna.

@@ -27,13 +27,24 @@ Every engine candidate below was checked against the local Arma 3 reference
 index (`a3ref get`, `a3ref search`) at the time of the change. The signatures
 relied on are quoted at the end.
 
-## Replaced in this change
+## Replaced in the first pass
 
 | Site | What it assumed | Engine candidate | Decision |
 | --- | --- | --- | --- |
 | `aim.sqf:57-61` | The eye sits 1.5 m above the ground under it. | `eyePos` returns the model's own eye point. `getTerrainHeightASL position` returns the ground under it. | **Replaced**: eye height is measured, not assumed. One native call replaces another, so the per-frame cost is unchanged. |
 | `turret-pose.sqf:104-108` | The gunner's eye sits 1.0 m above the ground under it. | Same two commands. | **Replaced**: same reason. `_eye` is now read once and used for the reach and for `lockCameraTo`. |
 | `whizz.sqf:13-18` | `CfgAmmo BulletBase` declares exactly twelve `bulletFly` samples, named `bulletFly1..12`. | `configProperties [config, condition, inherit]` with `isArray _x`, and `configName config`. | **Replaced**: every array property whose name starts `bulletFly` is collected once and one is chosen at random. Same samples, no count assumption. Cached for the whole replay, so not a per-frame cost. |
+
+## Replaced in the second pass
+
+The operator asked for the deferred rows to be taken. Each row below was
+re-checked against the index first. A row is only here when the property or
+command is documented there.
+
+| Site | What it assumed | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `lighting.sqf:28-33` | The leap rule, the month lengths and the engine's missing 31 December were written out in the file. | `dateToNumber date` and `numberToDate [year, time]`, with the quirk stated on the `setDate` page. | **Replaced**: a date the engine does not have comes back as a different date. |
+| `lamp-patrol.sqf:2-8, 30-38` | Three hull classes and their roof offsets, with a measured fallback for everything else. | `boundingBoxReal object` returns the model extremes, and the file already used it for unknown hulls. | **Replaced**: every hull is measured. Looks different on the BTR-80A, the Van and the SUV, which used the table. |
 
 ## `actors.sqf`
 
@@ -78,7 +89,7 @@ relied on are quoted at the end.
 
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
-| 26 (2) | A swimming body plays an `Aswm*` move, so `animationState` contains `aswm`. | `animationState` is the engine query and is already used. Checked alternatives: `stance` returns `"UNDEFINED"` "for example, swimming", but also for a falling or dead body, so it is not equivalent. `surfaceIsWater` tests the ground under a position, not the body. `underwater` is true only when fully submerged and is documented as unreliable for men. `swimInDepth` is a setter. | Keep: the engine supplies no swim predicate, and the move name is the engine's own statement of the pose. |
+| 26 (2) | A swimming body plays an `Aswm*` move, so `animationState` contains `aswm`. | `animationState` is the engine query. Checked alternatives: `stance` returns `"UNDEFINED"` "for example, swimming", but also for a falling or dead body, so it is not equivalent. `surfaceIsWater` tests the ground under a position, not the body. `underwater` is true only when fully submerged and is documented as unreliable for men. `swimInDepth` is a setter. | **Superseded**: PR #93 replaced the prefix test with a walk of `CfgMovesMaleSdr` and `CfgMovesFemaleSdr` for the states whose `file` sits in the swim folder, so config names the swim moves. This row is no longer hardcoded knowledge. |
 | 12, 19, 65, 91, 115 (1,6) | A 2 s gap is the longest bridgeable sample, and `CAManBase` separates men from vehicles. | `isKindOf` is the engine query; the gap is recording tolerance. | Keep. |
 | 55 (6) | Two frames means "placed recently". | `diag_frameNo` is the engine counter. | Keep. |
 | 80-84 (1,6) | The legacy path applies to `Car` with up-Z above 0.9, within 1.2 m of terrain and 0.2 m/s vertical. | This path is off for new captures (`BRP_legacyGroundSupport`). `getTerrainHeightASL` and `boundingBoxReal` are already the engine answers. | Keep. |
@@ -107,9 +118,9 @@ relied on are quoted at the end.
 
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
-| 7 (2) | The gait set is four specific rifle walk, run, evade and crouch-run clips. | `CfgMoves` states declare `speed` and `soundEdge`, which the code already reads at 10-11. | Defer: a config-selected gait changes which clip the camera plays, so it needs a behaviour review. |
+| 7 (2) | The gait set is four specific rifle walk, run, evade and crouch-run clips. | `CfgMoves` states declare `speed` and `soundEdge`, which the code already reads at 10-11. `speed` is playback speed, not movement speed. | Defer: config cannot rank the declared walk, run and turn variants to pick the forward gait. |
 | 29, 33 (1) | `B_Soldier_F` exists and can be made as scenery or as a unit. | `configClasses` could pick any `simulation == "soldier"` class. A config-walked choice can land on a modded class whose init handler has side effects, in the exact path that spawns a hidden puppet. | Keep. |
-| 43-46 (6) | Gait breakpoints 1.65, 2.15, 3.8, 4.95 and 6.3 m/s, and 1.17 m is a crouched eye. | `speed` in `CfgMoves` is the clip's own speed. | Defer: same behaviour-review reason as line 7. |
+| 43-46 (6) | Gait breakpoints 1.65, 2.15, 3.8, 4.95 and 6.3 m/s, and 1.17 m is a crouched eye. | The index describes `speed` in `CfgMoves` as "the animation playback speed" and notes it "seems more akin to duration", not a movement speed. No config value is in metres per second. | Defer: the documented property is the wrong quantity, so there is nothing honest to read. |
 | 62, 195 (6) | 1.55 m is a standing eye height, and the walking camera ranges 0.85 to 1.80 m. | `eyePos` gives a model's eye height, but this camera walks without a body. | Defer: no engine source until a body exists. |
 | 67-76, 146-163, 184-225, 251, 264-284 (1,2,6) | Mount offsets, proxy selection paths, the 3.5 m mount clamp, ±88° pitch, camera speeds, floor detection, bob coefficients, the `eye` selection, 3.8 m standoff, 0.75 FOV. | `boundingBoxReal`, `lineIntersectsSurfaces` and `getTerrainHeightASL` are the engine queries and are used. The offsets and coefficients are the design of the camera. | Keep. Proxy paths (`proxy:\a3\characters_f\proxies\weapon.001`) are model conventions; `getUnitLoadout` does not name a proxy selection. |
 | 184 (1,5) | A floor is a surface normal above 0.62, or `House`, or a class containing `bridge` or `road`. | The hit normal comes from `lineIntersectsSurfaces`, and `isKindOf "House"` is the engine query. | Keep. |
@@ -210,12 +221,12 @@ relied on are quoted at the end.
 
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
-| `lighting.sqf:28-33` (5,7) | The Gregorian leap rule, the month-length table and the missing 31 December in a leap year. | `dateToNumber` and `numberToDate` convert between a date and a year fraction. They cannot step one day exactly, and the missing day is an engine quirk the code works around. | Defer: the conversion loses the day, so the table stays. |
+| `lighting.sqf:28-33` (5,7) | The Gregorian leap rule, the month-length table and the missing 31 December in a leap year. | `dateToNumber date` maps a date to a year fraction and `numberToDate [year, time]` maps it back. `setDate` documents the same quirk: it "removes December 31st" in a leap year. | **Replaced**: the round trip asks the engine whether the day exists, so the leap rule and the month table are gone. One-off when the date is applied. |
 | `lighting.sqf:30, 43-44, 63, 117` (6) | The engine date range is 1900 to 2100, the date is re-applied after 1 s, 1439 minutes in a day, overcast is recorded 0..10. | `setDate`, `setOvercast` and `sliderSetRange` are the engine interfaces. | Keep. |
 | `team-lights.sqf:2, 9, 26, 27, 46-54` (1,6,7) | Team index 1 and 2 are BLUFOR and OPFOR with fixed colours; 55 m before an on-screen test; a `head` selection; 0.28 m offset; intensity 4. | `getObjectViewDistance` is already the engine query for the cull. The colours are presentation. | Keep. |
 | `lamp-guns.sqf:35, 51-68` (1,4,6) | A 1200 m radius, `#lightreflector`, cone 69/51.75/2, attenuation 187.5/200, flare 1.26/1000, red, intensity 7500. | `#lightreflector` and `setLightConePars` are the engine interface. The values mirror the engine's own reflector behaviour. | Keep. |
 | `lamp-flood.sqf:34-75` (1,2,6) | A nose point, `FIRE` and `GEOM`, the `positionlight_*_pos` memory points, `[3.4, -3.23, -1.75]`, cone and attenuation. | `selectionNames` and `configOf >> "Reflectors"` are the engine reads, already used. | Keep: the memory-point names are model knowledge the engine supplies only by listing selections. |
-| `lamp-patrol.sqf:4-8` (1,7) | Three hull classes (`rhs_btr80a_vmf`, `Van_02_base_F`, `SUV_01_base_F`) and their roof offsets. | `boundingBoxReal` is the engine query and is already the fallback at 36-43. `selectionNames` can list a model's own selections. | Defer: the table holds per-model trims no config property carries, and dropping it changes lamp placement on three hulls. |
+| `lamp-patrol.sqf:4-8` (1,7) | Three hull classes (`rhs_btr80a_vmf`, `Van_02_base_F`, `SUV_01_base_F`) and their roof offsets. | `boundingBoxReal object` returns the model extremes, and the same file already measures unknown hulls with it. | **Replaced**: the table is gone and every hull is measured, so a modded hull of the same family no longer depends on a class name. Runs on the once-a-second scan, not per frame. |
 | `lamp-patrol.sqf:51-59` (1,4,6) | The beacon housing is a CUP model with fixed bounds and a lens 72 % up it. | `createSimpleObject` and `selectionNames "light_lod1"` are the engine interfaces. | Defer: the model and its bounds are one asset's geometry. |
 | `lamp-patrol.sqf:103-112` (6,7) | A 1.2 s dual-beacon cycle of two 0.11 s pulses, intensity 1800, a 25 ms tick. | Presentation timing. | Keep. |
 | `lamp-alessio.sqf:3, 41, 69, 90, 141` (1,7) | The `C2_Alessio_Compat` patch gates the file; headlights are `LightCarHeadL01` and the rest; police is a `gyropharef` user action. | The gate is `isClass (configFile >> "CfgPatches" >> …)`, so the adapter does nothing when the addon is absent. The reflector names are that addon's children, reached through `configOf >> "Reflectors"`. | Keep: optional and capability gated, which is the required shape. |
@@ -239,7 +250,8 @@ relied on are quoted at the end.
 - The sweep covered all 58 runtime files and recorded several hundred
   sites. This document groups them into 156 rows: one row per site, or one
   row for a run of identical sites within a file, with the line numbers
-  given. Three sites were replaced and 18 were deferred. The rest are kept.
+  given. Five sites were replaced, across the first and second passes, and 14
+  are deferred. The rest are kept.
 - Most sites already ask the engine: `configFile`, `configOf`, `isKindOf`,
   `getModelInfo`, `nearestTerrainObjects`, `selectionPosition`,
   `getUnitMovesInfo` and `getObjectViewDistance` are in use throughout.
@@ -248,9 +260,44 @@ relied on are quoted at the end.
   and the presentation constants in the lamp files. Each is a contract with
   an asset, not a fact config can answer, so each is deferred rather than
   replaced.
-- The one site the brief named as an example, the `aswm` swim test, stays:
-  the engine has no swim predicate, and `stance` is not equivalent because it
-  reports `UNDEFINED` for a falling body as well as a swimming one.
+- The one site the brief named as an example, the `aswm` swim test, was
+  resolved in PR #93: a walk of the male and female move trees for the states
+  whose `file` sits in the swim folder names the swim moves from config.
+
+## Second pass: the eighteen deferred rows
+
+The operator asked for every deferred row to be taken. Each was re-checked
+against the local index before it was touched: the wiki entries with
+`a3ref search` and `a3ref get`, and the classname and topic tables in
+`index.sqlite` with a direct query over `entries.data`. A row is only
+implemented where the property or command is documented there.
+
+| Deferred row | What the index actually offers | Decision in the second pass |
+| --- | --- | --- |
+| `pitch-map.sqf` 77 entries | `configClasses` and `configProperties` can enumerate the move states, but no documented class property links a generated pose clip to the vanilla move it replaces. | Still deferred: the map is the pose pack's contract. |
+| `animation.sqf:110-113` seat clips | `configProperties` can list the passenger clips. The pose slot is the array index, so any reordering or addition moves every pose to the wrong seat. | Still deferred: the order is consumed as data. |
+| `animation.sqf:142` downed clip words | No `CfgMoves` property in the index classifies a clip as downed. `lifeState` describes a live unit, not a recorded clip name. | Still deferred: no source. |
+| `animation.sqf:158` reload and throw words | The `CfgMoves` reference documents no action-class property, and no `CfgGesturesMale` topic exists in the index. | Still deferred: no source. |
+| `manual-camera.sqf:7` gait clip list | The clips are enumerable, but the table also declares walk, run, turn and strafe variants of each name. No property ranks them. | Still deferred: config cannot choose the forward gait. |
+| `manual-camera.sqf:43-46` gait speeds | `speed` is documented, but as "the animation playback speed", and the page says it "seems more akin to duration". It is not metres per second. | Still deferred: the documented property is the wrong quantity. |
+| `manual-camera.sqf:62, 195` eye heights | `eyePos` exists, but the default is needed before the walking camera has a body, and the 0.85 to 1.80 band is a user control limit, not a model fact. | Still deferred: no body to measure at the point of use. |
+| `vehicle.sqf:56` door leaves | `animateDoor` documents `CfgVehicles >> AnimationSources` with the `door` controller, and the file already walks it at line 51. | No change: the fixed four names run only when the vehicle declares no door source. Row corrected. |
+| `effects.sqf:220` tracer colour | Absent from the index: no page mentions `tracerColor`, and no config reference lists it. | Still deferred: an unverified property would remove the tracer. |
+| `dust.sqf:98, 120` dust table selection | The `CfgVehicles` outline lists a `…DustEffect` token with the prefix elided, and nothing else mentions it. | Still deferred: the full property name is unknown. |
+| `config-effects.sqf:48` fallback particle | The index documents no class that names a default impact effect for a round that carries no ammo class. | Still deferred: no source. |
+| `native-explosions.sqf:48, 53` simulation list | `timeToLive` appears in the index only as element 0 of `getShotInfo`, "effectiveTimeToLive", for a live projectile. It is not documented as a `CfgAmmo` property. | Still deferred: the swap would guess. |
+| `missiles.sqf:36` simulation list | Same as above. | Still deferred. |
+| `launcher-smoke.sqf:19` back-blast cloudlets | No page mentions the back-blast cloudlet, and no config reference lists a launcher back-blast property. | Still deferred: no source. |
+| `lamp-patrol.sqf:51-59` housing bounds | The code already calls `boundingBoxReal` on the housing and only uses the literals when a simple object returns empty or implausible bounds. | No change: already engine-first, with a documented guard. Row corrected. |
+| `sling.sqf:30` rope mount | No page mentions a sling attachment property; no `ropeCreate` alternative names one. | Still deferred: no source. |
+| `lighting.sqf:28-33` calendar | `dateToNumber`, `numberToDate` and the `setDate` leap-year note are all documented. | **Implemented** in this pass. |
+| `lamp-patrol.sqf:2-8, 30-38` hull table | `boundingBoxReal` is documented and already used for unknown hulls. | **Implemented** in this pass. |
+
+Of the eighteen, two are implemented, two were already engine-first and were
+wrongly recorded as deferred, and fourteen have no verified source. A guess in
+any of those fourteen would change what the viewer shows with nothing to
+confirm the property name.
+
 
 ## Verified signatures
 
@@ -271,8 +318,13 @@ configOf object                   // Config
 nearestTerrainObjects [position, types, radius, sort, 2D]  // Array of Objects
 getModelInfo object               // [path, name, ...]
 selectionNames object             // Array of Strings
+dateToNumber date                 // Number - year fraction, 0 = 1 Jan 00:00, 1 = 31 Dec 23:59
+numberToDate [year, time]         // Date
+boundingBoxReal object            // [[xmin, ymin, zmin], [xmax, ymax, zmax], boundingSphereRadius]
 ```
 
 `CfgMoves` declares `interpolateFrom[]`, `interpolateTo[]`,
 `interpolationSpeed`, `looped`, `speed` and `transitionsSimple[]`, which is
-why the transition and speed rows above name config as a candidate.
+why the transition rows above name config as a candidate. `speed` is the
+animation playback speed, not a movement speed, which is why the gait row
+stays deferred.
