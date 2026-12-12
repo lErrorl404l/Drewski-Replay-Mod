@@ -44,6 +44,7 @@ command is documented there.
 | Site | What it assumed | Engine candidate | Decision |
 | --- | --- | --- | --- |
 | `lighting.sqf:28-33` | The leap rule, the month lengths and the engine's missing 31 December were written out in the file. | `dateToNumber date` and `numberToDate [year, time]`, with the quirk stated on the `setDate` page. | **Replaced**: a date the engine does not have comes back as a different date. |
+| `lamp-patrol.sqf:2-8, 30-38` | Three hull classes and their roof offsets, with a measured fallback for everything else. | `boundingBoxReal object` returns the model extremes, and the file already used it for unknown hulls. | **Replaced**: every hull is measured. Looks different on the BTR-80A, the Van and the SUV, which used the table. |
 
 ## `actors.sqf`
 
@@ -117,9 +118,9 @@ command is documented there.
 
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
-| 7 (2) | The gait set is four specific rifle walk, run, evade and crouch-run clips. | `CfgMoves` states declare `speed` and `soundEdge`, which the code already reads at 10-11. | Defer: a config-selected gait changes which clip the camera plays, so it needs a behaviour review. |
+| 7 (2) | The gait set is four specific rifle walk, run, evade and crouch-run clips. | `CfgMoves` states declare `speed` and `soundEdge`, which the code already reads at 10-11. `speed` is playback speed, not movement speed. | Defer: config cannot rank the declared walk, run and turn variants to pick the forward gait. |
 | 29, 33 (1) | `B_Soldier_F` exists and can be made as scenery or as a unit. | `configClasses` could pick any `simulation == "soldier"` class. A config-walked choice can land on a modded class whose init handler has side effects, in the exact path that spawns a hidden puppet. | Keep. |
-| 43-46 (6) | Gait breakpoints 1.65, 2.15, 3.8, 4.95 and 6.3 m/s, and 1.17 m is a crouched eye. | `speed` is a documented `CfgMoves` state property, and the same block already reads it to build the animation rate. | **Replaced** for the three speeds: they come from the move config and keep the 1.3 switch ratio. The 1.17 m crouch test stays deferred with the row below. |
+| 43-46 (6) | Gait breakpoints 1.65, 2.15, 3.8, 4.95 and 6.3 m/s, and 1.17 m is a crouched eye. | The index describes `speed` in `CfgMoves` as "the animation playback speed" and notes it "seems more akin to duration", not a movement speed. No config value is in metres per second. | Defer: the documented property is the wrong quantity, so there is nothing honest to read. |
 | 62, 195 (6) | 1.55 m is a standing eye height, and the walking camera ranges 0.85 to 1.80 m. | `eyePos` gives a model's eye height, but this camera walks without a body. | Defer: no engine source until a body exists. |
 | 67-76, 146-163, 184-225, 251, 264-284 (1,2,6) | Mount offsets, proxy selection paths, the 3.5 m mount clamp, ±88° pitch, camera speeds, floor detection, bob coefficients, the `eye` selection, 3.8 m standoff, 0.75 FOV. | `boundingBoxReal`, `lineIntersectsSurfaces` and `getTerrainHeightASL` are the engine queries and are used. The offsets and coefficients are the design of the camera. | Keep. Proxy paths (`proxy:\a3\characters_f\proxies\weapon.001`) are model conventions; `getUnitLoadout` does not name a proxy selection. |
 | 184 (1,5) | A floor is a surface normal above 0.62, or `House`, or a class containing `bridge` or `road`. | The hit normal comes from `lineIntersectsSurfaces`, and `isKindOf "House"` is the engine query. | Keep. |
