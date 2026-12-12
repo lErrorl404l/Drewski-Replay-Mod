@@ -504,7 +504,7 @@ BRP_fnc_loadTime = {
                 if (_metres>_held) then {_held=_metres;};
                 private _track=BRP_tracks getOrDefault [_x,[]];
                 private _pose=if (count _track>0) then {[_track select 0,BRP_time] call BRP_fnc_continuityPose} else {[]};
-                private _slot=if (count _pose>=12) then {11} else {3};
+                private _slot=[3,11] select (count _pose>=12);
                 if (count _pose>_slot) then {
                     private _distance=vectorMagnitude ((_pose select _slot) vectorDiff (_y));
                     if (_distance>_asked) then {_asked=_distance;};

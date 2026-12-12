@@ -48,7 +48,7 @@ BRP_fnc_continuityPose={
     while {_index+1<_count && {((_samples select (_index+1)) select 1)<=_time}} do {_index=_index+1;};
     private _a=_samples select _index;
     private _b=_samples select ((_index+1) min (_count-1));
-    private _slot=if (count _a>=12 && {count _b>=12}) then {11} else {3};
+    private _slot=[3,11] select (count _a>=12 && {count _b>=12});
     if (count _a<=_slot) exitWith {+_a};
     private _gap=(_b select 1)-(_a select 1);
     private _f=if (_gap>0 && {_gap<=2000}) then {((_time-(_a select 1))/_gap) max 0 min 1} else {0};
@@ -92,7 +92,7 @@ BRP_fnc_continuityTail={
     private _gap=(_end-(_last select 1)) min BRP_continuityTailMax;
     if (_gap<=0) exitWith {0};
     if (count _last<7) exitWith {0};
-    private _slot=if (count _last>=12) then {11} else {3};
+    private _slot=[3,11] select (count _last>=12);
     if (count _last<=_slot) exitWith {0};
     private _velocity=_last select 6;
     if (vectorMagnitude _velocity<0.05) exitWith {0};
@@ -113,7 +113,7 @@ BRP_fnc_continuityBlend={
     private _samples=_track select 0;
     if (count _samples<1) exitWith {0};
     private _pose=[_samples,_time] call BRP_fnc_continuityPose;
-    private _slot=if (count _pose>=12) then {11} else {3};
+    private _slot=[3,11] select (count _pose>=12);
     if (count _pose<=_slot) exitWith {0};
     private _residual=(_pose select _slot) vectorDiff _from;
     private _distance=vectorMagnitude _residual;
