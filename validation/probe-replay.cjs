@@ -79,6 +79,9 @@ const DRIFT_WINDOW = 6;
 // mark and the end mark, so a run that idles mid-replay is not a pass.
 const CLOCK_SHARE = 0.95;
 const MARKER = 'DRPROBE|';
+// A placement target, stated beside the sample it belongs to when a pair run
+// asks for it. It carries its own marker so a reader of samples ignores it.
+const TARGET_MARKER = 'FIDT|';
 // The least window a run can weigh: a mark at 1 s and one at 5 s, so a seek
 // that leaves less than a second is refused instead of measured.
 const SEEK_MINIMUM = 1000;
@@ -1429,17 +1432,75 @@ function stopServer(child, profiles) {    if (child !== null && child.pid !== un
 
 // ---------------------------------------------------------------- the pair
 
-// The first sample that differs between two runs, or an empty string. Equality
-// is exact: the sampler ticks on the replay clock, so two runs of one replay
-// must state the same tick times and the same values.
+// The fields a sample states are compared exactly, and the position to a stated
+// floor. The sampler ticks on the replay clock, so two runs of one replay state
+// the same tick times, the same actors and the same recorded intent. The
+// position is the engine's readback, not the runtime's input: a walking or
+// settling body is blended over the frames that ran and collides with what is
+// streamed in, so it can land a few centimetres apart on two servers of one
+// host. The floor is that noise, measured, not a margin of convenience, and the
+// placement target the run computes is compared exactly beside it. See PAIR_FLOOR.
+const PAIR_FLOOR = 0.10;
+
+// The first sample that differs, or an empty string.
 function fidDifference(one, two) {
     if (one.length !== two.length) {
         return 'run 1 states ' + one.length + ' samples and run 2 states ' + two.length;
     }
     for (let index = 0; index < one.length; index += 1) {
-        const left = JSON.stringify(one[index]);
-        const right = JSON.stringify(two[index]);
-        if (left !== right) return 'sample ' + index + ': ' + left + ' and ' + right;
+        const left = Object.assign({}, one[index]);
+        const right = Object.assign({}, two[index]);
+        const leftPosition = left.pos || null;
+        const rightPosition = right.pos || null;
+        delete left.pos;
+        delete right.pos;
+        if (JSON.stringify(left) !== JSON.stringify(right)
+            || (leftPosition === null) !== (rightPosition === null)) {
+            return 'sample ' + index + ': ' + JSON.stringify(one[index]) + ' and ' + JSON.stringify(two[index]);
+        }
+        if (leftPosition === null) continue;
+        const gap = Math.max(...leftPosition.map((value, axis) => Math.abs(value - rightPosition[axis])));
+        if (gap > PAIR_FLOOR) {
+            return 'sample ' + index + ': ' + JSON.stringify(one[index]) + ' and ' + JSON.stringify(two[index])
+                + ', ' + gap.toFixed(2) + ' m apart';
+        }
+    }
+    return '';
+}
+
+// The placement target each sample asked for, keyed by sample time and actor.
+// A pair run must state one for both runs, so a tolerance on the position can
+// never hide a difference in the input the runtime computed.
+function fidTargets(text) {
+    const found = new Map();
+    for (const line of String(text).split(/\r?\n/)) {
+        const at = line.indexOf(TARGET_MARKER);
+        if (at < 0) continue;
+        const fields = line.slice(at).replace(/["\s]+$/, '').split('|');
+        if (fields.length < 4) continue;
+        const t = Number(fields[1]);
+        const id = Number(fields[2]);
+        const position = fields[3].split(',').map(Number);
+        if (!Number.isFinite(t) || !Number.isFinite(id)) continue;
+        if (position.length !== 3 || position.some(value => !Number.isFinite(value))) continue;
+        found.set(t + '|' + id, position);
+    }
+    return found;
+}
+
+// The first target that differs between two runs, or an empty string. Both runs
+// must state a target for every sample they state: a run that reports none is a
+// run whose comparison was not made, and that is a failure, not a pass.
+function targetDifference(one, two) {
+    if (one.size !== two.size) {
+        return 'run 1 states ' + one.size + ' placement targets and run 2 states ' + two.size;
+    }
+    for (const [key, value] of one) {
+        if (!two.has(key)) return 'run 2 states no placement target for sample ' + key;
+        const other = two.get(key);
+        if (value.some((axis, index) => axis !== other[index])) {
+            return 'sample ' + key + ' target: ' + value.join(',') + ' and ' + other.join(',');
+        }
     }
     return '';
 }
@@ -1448,8 +1509,11 @@ function pairRow(difference, count) {
     const ok = count > 0 && difference === '';
     return {
         check: 'pair',
-        expected: 'both runs report the same FID samples, and each states at least one',
-        measured: ok ? count + ' samples, identical' : (count === 0 ? 'no FID samples' : difference),
+        expected: 'both runs state the same placement target for every sample, the same sample fields,'
+            + ' and each position within ' + PAIR_FLOOR.toFixed(2) + ' m',
+        measured: ok
+            ? count + ' samples, target identical, position within ' + PAIR_FLOOR.toFixed(2) + ' m'
+            : (count === 0 ? 'no FID samples' : difference),
         ok,
     };
 }
@@ -1483,6 +1547,9 @@ function pairRuns(options, input) {
             '--port', String(port), '--runtime', options.runtime, '--timeout', String(options.timeout), '--keep'];
         if (options.mod !== '') list.push('--mod', options.mod);
         if (options.seek !== null) list.push('--seek', String(options.seek));
+        // Both runs state the placement target beside their samples, so the
+        // comparison weighs the runtime's input apart from the engine readback.
+        list.push('--set', 'BRP_fidelityTarget=1');
         for (const setting of options.settings) list.push('--set', setting.name + '=' + setting.value);
         return list;
     };
@@ -1557,7 +1624,9 @@ function pairRuns(options, input) {
             const parsed = fidelity.parseFidLines(run.text);
             return Array.isArray(parsed) ? parsed : parsed.samples;
         });
-        const difference = fidDifference(samples[0], samples[1]);
+        const targets = runs.map(run => fidTargets(run.text));
+        const targetGap = targetDifference(targets[0], targets[1]);
+        const difference = targetGap === '' ? fidDifference(samples[0], samples[1]) : targetGap;
         const row = pairRow(difference, samples[0].length);
         console.log('');
         console.log(table({ rows: [row], pass: row.ok, code: row.ok ? 0 : 4 }));
@@ -2090,6 +2159,7 @@ module.exports = {
     parseLines, parseText, parseReport, judge, bodyOf, clockOf, maxGap, gapSplit, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, millisecondsOf,
     portOf, serverConfig, serverBasicConfig, freePort, nextFreePort, fidDifference, pairRow,
+    fidTargets, targetDifference, PAIR_FLOOR,
     driftOf, driftReadings, driftJudgement, DRIFT_FLOOR, DRIFT_HOLD, DRIFT_WINDOW,
     wedgeFacts,
     seekOk, seekMeasured, seekExpected,

@@ -109,6 +109,23 @@ BRP_fnc_fidelityLine = {
         _life,
         (str _yaw) + "," + (str _pitch)];
     diag_log (_line + "|" + _wantStance + "|" + ([_wantAnim] call BRP_fnc_fidelityShort) + "|" + _wantLife);
+    // The placement target, stated beside the sample it belongs to, and only when a
+    // pair run asks for it. The FID line states what the engine reports, which is
+    // the blend of the target over the frames that ran; this line states what the
+    // runtime asked for, so a pair can tell a deterministic input difference from
+    // an engine readback that moves with frame timing. Its own marker, because a
+    // reader of FID lines must not mistake it for a sample.
+    if (missionNamespace getVariable ["BRP_fidelityTarget",false]) then {
+        private _target = _o getVariable ["BRP_placeTarget",[]];
+        if (count _target >= 3) then {
+            diag_log format ["FIDT|%1|%2|%3,%4,%5",
+                str (1000 * floor (BRP_time / 1000)),
+                str _id,
+                str (round ((_target select 0) * 100)),
+                str (round ((_target select 1) * 100)),
+                str (round ((_target select 2) * 100))];
+        };
+    };
     BRP_fidelityLines = BRP_fidelityLines + 1;
 };
 
