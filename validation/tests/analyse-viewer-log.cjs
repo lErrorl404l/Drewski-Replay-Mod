@@ -26,12 +26,12 @@ function run(file) {
 
 const synthetic = write('synthetic.rpt', [
     ' 1:00:01 Starting playback',
-    ' 1:00:05 Drewski Replay Mod viewer actors=24 active=12 outsideRange=6 rangeM=1200 fps=62 pitchDrawPeakMs=0.5 poseLagM=[0.004,0.021] engineDriftM=[0.006,0.032] f=0.5 sampleMs=64',
+    ' 1:00:05 Drewski Replay Mod viewer actors=24 active=12 outsideRange=6 rangeM=1200 fps=62 pitchDrawPeakMs=0.5 poseLagM=[0.004,0.021] engineDriftM=[0.006,0.032] swimPoseLagM=[0.002,0.009] swimDriftM=[0.001,0.004] f=0.5 sampleMs=64',
     ' 1:00:05 Drewski Replay Mod timing t=5000 max ms [frame gap,total replay,event,actors,effects]=[40,120,15,9,4] native fallbacks=1',
     ' 1:00:05 Drewski Replay Mod animation t=5000 [sampled frames,native frames,native unchanged-phase frames,max native hold ms,transition requests]=[600,500,4,250,2]',
     'DREWSKI_WARMUP|ms=900',
     'DREWSKI_MISSILES|fallback=R_PG7_29',
-    ' 1:00:10 Drewski Replay Mod viewer actors=24 active=10 outsideRange=8 rangeM=2400 fps=30 pitchDrawPeakMs=1.5 poseLagM=[0.012,0.184] engineDriftM=[0.010,0.240] f=0.25 sampleMs=128',
+    ' 1:00:10 Drewski Replay Mod viewer actors=24 active=10 outsideRange=8 rangeM=2400 fps=30 pitchDrawPeakMs=1.5 poseLagM=[0.012,0.184] engineDriftM=[0.010,0.240] swimPoseLagM=[0.020,0.110] swimDriftM=[0.008,0.050] f=0.25 sampleMs=128',
     ' 1:00:10 Drewski Replay Mod timing t=10000 max ms [frame gap,total replay,event,actors,effects]=[10,80,5,3,1] native fallbacks=0',
     ' 1:00:10 Drewski Replay Mod animation t=10000 [sampled frames,native frames,native unchanged-phase frames,max native hold ms,transition requests]=[580,470,2,125,1]',
     'DREWSKI_MISSILES|paths=2|segments=8',
@@ -48,6 +48,8 @@ assert.equal(found.viewer[0].poseLagMean, 0.004, 'the pose lag mean is read');
 assert.equal(found.viewer[1].poseLagMax, 0.184, 'the pose lag peak is read');
 assert.equal(found.viewer[0].engineDriftMean, 0.006, 'the engine drift mean is read');
 assert.equal(found.viewer[1].engineDriftMax, 0.24, 'the engine drift peak is read');
+assert.equal(found.viewer[1].swimLagMean, 0.02, 'the swim lag mean is read');
+assert.equal(found.viewer[0].swimDriftMax, 0.004, 'the swim drift peak is read');
 assert.equal(found.tagged.get('DREWSKI_MISSILES'), 2, 'tagged lines are counted');
 assert.equal(found.tagged.get('DREWSKI_WARMUP'), 1, 'the warmup line is counted');
 
@@ -59,6 +61,8 @@ assert.match(syntheticRun.out, /lowest fps: 30/);
 assert.match(syntheticRun.out, /range m: lowest 1200, highest 2400/);
 assert.match(syntheticRun.out, /pose lag m: mean 0.01, max 0.18/);
 assert.match(syntheticRun.out, /engine drift m: mean 0.01, max 0.24/);
+assert.match(syntheticRun.out, /swim lag m \(horizontal\): mean 0.01, max 0.11/);
+assert.match(syntheticRun.out, /swim drift m \(horizontal\): mean 0, max 0.05/);
 assert.match(syntheticRun.out, /DREWSKI_MISSILES 2/);
 assert.match(syntheticRun.out, /DREWSKI_WARMUP 1/);
 

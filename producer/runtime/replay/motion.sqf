@@ -17,28 +17,50 @@ BRP_fnc_placeActor={
     if (isNull _o) exitWith {};
     private _world=(count _a>=12 && {count _b>=12});
     private _curve=if (_o isKindOf "CAManBase") then {[]} else {_o getVariable ["BRP_vehiclePose",[]]};
+    // A swimming body is placed horizontally only. Arma's buoyancy holds it on
+    // the water surface the replay is played on, and a recorded height fights
+    // that, because the wave phase was never recorded. The water is read from
+    // the engine's own state: every swim move is named Aswm*, so the current
+    // move states it. `underwater` alone is not enough: it is true only when the
+    // body is fully submerged and is documented as unreliable for men.
+    private _swim=(_o isKindOf "CAManBase") && {simulationEnabled _o} && {"aswm" in toLower (animationState _o)};
     private _pos=if (count _curve==5) then {+(_curve select 0)} else {[_a,_b,_f,_gap,[3, 11] select (_world)] call BRP_fnc_smoothPosition};
     if (!_world) then {_pos=[_pos] call BRP_fnc_worldPosition;};
     if (count _curve!=5) then {
         // What this frame asked for: the distance from the pose it commits to the
         // recorded position at the same replay time. Placement is arithmetic on
-        // the recording, so a reader must see zero here.
+        // the recording, so a reader must see zero here. A swimmer's height is
+        // the engine's, so that actor is weighed on the horizontal only, which
+        // is why the viewer line carries a second pair for water.
         private _slot=[3,11] select _world;
         private _chord=(_a select _slot) vectorAdd (((_b select _slot) vectorDiff (_a select _slot)) vectorMultiply _f);
         if (!_world) then {_chord=[_chord] call BRP_fnc_worldPosition;};
-        private _lag=vectorMagnitude (_pos vectorDiff _chord);
-        BRP_lagSum=BRP_lagSum+_lag; BRP_lagCount=BRP_lagCount+1; BRP_lagMax=BRP_lagMax max _lag;
-        BRP_smoothFSum=BRP_smoothFSum+_f; BRP_smoothGapSum=BRP_smoothGapSum+_gap;
+        private _delta=_pos vectorDiff _chord;
+        if (_swim) then {_delta set [2,0];};
+        private _lag=vectorMagnitude _delta;
+        if (_swim) then {
+            BRP_swimLagSum=BRP_swimLagSum+_lag; BRP_swimLagCount=BRP_swimLagCount+1; BRP_swimLagMax=BRP_swimLagMax max _lag;
+        } else {
+            BRP_lagSum=BRP_lagSum+_lag; BRP_lagCount=BRP_lagCount+1; BRP_lagMax=BRP_lagMax max _lag;
+            BRP_smoothFSum=BRP_smoothFSum+_f; BRP_smoothGapSum=BRP_smoothGapSum+_gap;
+        };
     };
     // What survived the engine: the gap between where the engine has the body
     // when this placement starts and the recorded position the previous
     // placement committed it to. The runtime writes every frame, so a body it
     // did not place in the last two frames is left out; otherwise the whole
-    // recorded path would read as drift. Lag and drift stay separate numbers.
+    // recorded path would read as drift. Lag and drift stay separate numbers,
+    // and a swimmer's drift is horizontal for the same reason as its lag.
     private _committed=_o getVariable ["BRP_placeLast",[]];
     if (count _committed==3 && {(diag_frameNo-(_o getVariable ["BRP_placeFrame",-10]))<=2} && {simulationEnabled _o}) then {
-        private _drift=vectorMagnitude ((getPosWorld _o) vectorDiff _committed);
-        BRP_driftSum=BRP_driftSum+_drift; BRP_driftCount=BRP_driftCount+1; BRP_driftMax=BRP_driftMax max _drift;
+        private _drift=(getPosWorld _o) vectorDiff _committed;
+        if (_swim) then {_drift set [2,0];};
+        private _driftM=vectorMagnitude _drift;
+        if (_swim) then {
+            BRP_swimDriftSum=BRP_swimDriftSum+_driftM; BRP_swimDriftCount=BRP_swimDriftCount+1; BRP_swimDriftMax=BRP_swimDriftMax max _driftM;
+        } else {
+            BRP_driftSum=BRP_driftSum+_driftM; BRP_driftCount=BRP_driftCount+1; BRP_driftMax=BRP_driftMax max _driftM;
+        };
     };
     if ((!(_o isKindOf "CAManBase") && {!(_o getVariable ["BRP_nativePower",false])}) || {isNil {_o getVariable "BRP_originOffset"} && {!_world}}) then {_o setVectorDirAndUp [_dir,_up];};
     if (!_world) then {
@@ -67,6 +89,10 @@ BRP_fnc_placeActor={
         };
     };
     if (_o isKindOf "CAManBase") then {
+        // A swimmer keeps the engine's current height: this write is then
+        // horizontal only, and buoyancy is free to hold the body on the water
+        // surface the replay is played on. Everything else is placed as before.
+        if (_swim) then {_pos set [2,(getPosWorld _o) select 2];};
         // One coherent transform update instead of separate teleport/direction/
         // velocity mutations during native skeletal blending. customCenter [0,0,0]
         // means model origin, preserving the existing world-coordinate placement.
