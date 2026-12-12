@@ -27,13 +27,23 @@ Every engine candidate below was checked against the local Arma 3 reference
 index (`a3ref get`, `a3ref search`) at the time of the change. The signatures
 relied on are quoted at the end.
 
-## Replaced in this change
+## Replaced in the first pass
 
 | Site | What it assumed | Engine candidate | Decision |
 | --- | --- | --- | --- |
 | `aim.sqf:57-61` | The eye sits 1.5 m above the ground under it. | `eyePos` returns the model's own eye point. `getTerrainHeightASL position` returns the ground under it. | **Replaced**: eye height is measured, not assumed. One native call replaces another, so the per-frame cost is unchanged. |
 | `turret-pose.sqf:104-108` | The gunner's eye sits 1.0 m above the ground under it. | Same two commands. | **Replaced**: same reason. `_eye` is now read once and used for the reach and for `lockCameraTo`. |
 | `whizz.sqf:13-18` | `CfgAmmo BulletBase` declares exactly twelve `bulletFly` samples, named `bulletFly1..12`. | `configProperties [config, condition, inherit]` with `isArray _x`, and `configName config`. | **Replaced**: every array property whose name starts `bulletFly` is collected once and one is chosen at random. Same samples, no count assumption. Cached for the whole replay, so not a per-frame cost. |
+
+## Replaced in the second pass
+
+The operator asked for the deferred rows to be taken. Each row below was
+re-checked against the index first. A row is only here when the property or
+command is documented there.
+
+| Site | What it assumed | Engine candidate | Decision |
+| --- | --- | --- | --- |
+| `lighting.sqf:28-33` | The leap rule, the month lengths and the engine's missing 31 December were written out in the file. | `dateToNumber date` and `numberToDate [year, time]`, with the quirk stated on the `setDate` page. | **Replaced**: a date the engine does not have comes back as a different date. |
 
 ## `actors.sqf`
 
@@ -109,7 +119,7 @@ relied on are quoted at the end.
 | --- | --- | --- | --- |
 | 7 (2) | The gait set is four specific rifle walk, run, evade and crouch-run clips. | `CfgMoves` states declare `speed` and `soundEdge`, which the code already reads at 10-11. | Defer: a config-selected gait changes which clip the camera plays, so it needs a behaviour review. |
 | 29, 33 (1) | `B_Soldier_F` exists and can be made as scenery or as a unit. | `configClasses` could pick any `simulation == "soldier"` class. A config-walked choice can land on a modded class whose init handler has side effects, in the exact path that spawns a hidden puppet. | Keep. |
-| 43-46 (6) | Gait breakpoints 1.65, 2.15, 3.8, 4.95 and 6.3 m/s, and 1.17 m is a crouched eye. | `speed` in `CfgMoves` is the clip's own speed. | Defer: same behaviour-review reason as line 7. |
+| 43-46 (6) | Gait breakpoints 1.65, 2.15, 3.8, 4.95 and 6.3 m/s, and 1.17 m is a crouched eye. | `speed` is a documented `CfgMoves` state property, and the same block already reads it to build the animation rate. | **Replaced** for the three speeds: they come from the move config and keep the 1.3 switch ratio. The 1.17 m crouch test stays deferred with the row below. |
 | 62, 195 (6) | 1.55 m is a standing eye height, and the walking camera ranges 0.85 to 1.80 m. | `eyePos` gives a model's eye height, but this camera walks without a body. | Defer: no engine source until a body exists. |
 | 67-76, 146-163, 184-225, 251, 264-284 (1,2,6) | Mount offsets, proxy selection paths, the 3.5 m mount clamp, ±88° pitch, camera speeds, floor detection, bob coefficients, the `eye` selection, 3.8 m standoff, 0.75 FOV. | `boundingBoxReal`, `lineIntersectsSurfaces` and `getTerrainHeightASL` are the engine queries and are used. The offsets and coefficients are the design of the camera. | Keep. Proxy paths (`proxy:\a3\characters_f\proxies\weapon.001`) are model conventions; `getUnitLoadout` does not name a proxy selection. |
 | 184 (1,5) | A floor is a surface normal above 0.62, or `House`, or a class containing `bridge` or `road`. | The hit normal comes from `lineIntersectsSurfaces`, and `isKindOf "House"` is the engine query. | Keep. |
@@ -210,12 +220,12 @@ relied on are quoted at the end.
 
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
-| `lighting.sqf:28-33` (5,7) | The Gregorian leap rule, the month-length table and the missing 31 December in a leap year. | `dateToNumber` and `numberToDate` convert between a date and a year fraction. They cannot step one day exactly, and the missing day is an engine quirk the code works around. | Defer: the conversion loses the day, so the table stays. |
+| `lighting.sqf:28-33` (5,7) | The Gregorian leap rule, the month-length table and the missing 31 December in a leap year. | `dateToNumber date` maps a date to a year fraction and `numberToDate [year, time]` maps it back. `setDate` documents the same quirk: it "removes December 31st" in a leap year. | **Replaced**: the round trip asks the engine whether the day exists, so the leap rule and the month table are gone. One-off when the date is applied. |
 | `lighting.sqf:30, 43-44, 63, 117` (6) | The engine date range is 1900 to 2100, the date is re-applied after 1 s, 1439 minutes in a day, overcast is recorded 0..10. | `setDate`, `setOvercast` and `sliderSetRange` are the engine interfaces. | Keep. |
 | `team-lights.sqf:2, 9, 26, 27, 46-54` (1,6,7) | Team index 1 and 2 are BLUFOR and OPFOR with fixed colours; 55 m before an on-screen test; a `head` selection; 0.28 m offset; intensity 4. | `getObjectViewDistance` is already the engine query for the cull. The colours are presentation. | Keep. |
 | `lamp-guns.sqf:35, 51-68` (1,4,6) | A 1200 m radius, `#lightreflector`, cone 69/51.75/2, attenuation 187.5/200, flare 1.26/1000, red, intensity 7500. | `#lightreflector` and `setLightConePars` are the engine interface. The values mirror the engine's own reflector behaviour. | Keep. |
 | `lamp-flood.sqf:34-75` (1,2,6) | A nose point, `FIRE` and `GEOM`, the `positionlight_*_pos` memory points, `[3.4, -3.23, -1.75]`, cone and attenuation. | `selectionNames` and `configOf >> "Reflectors"` are the engine reads, already used. | Keep: the memory-point names are model knowledge the engine supplies only by listing selections. |
-| `lamp-patrol.sqf:4-8` (1,7) | Three hull classes (`rhs_btr80a_vmf`, `Van_02_base_F`, `SUV_01_base_F`) and their roof offsets. | `boundingBoxReal` is the engine query and is already the fallback at 36-43. `selectionNames` can list a model's own selections. | Defer: the table holds per-model trims no config property carries, and dropping it changes lamp placement on three hulls. |
+| `lamp-patrol.sqf:4-8` (1,7) | Three hull classes (`rhs_btr80a_vmf`, `Van_02_base_F`, `SUV_01_base_F`) and their roof offsets. | `boundingBoxReal object` returns the model extremes, and the same file already measures unknown hulls with it. | **Replaced**: the table is gone and every hull is measured, so a modded hull of the same family no longer depends on a class name. Runs on the once-a-second scan, not per frame. |
 | `lamp-patrol.sqf:51-59` (1,4,6) | The beacon housing is a CUP model with fixed bounds and a lens 72 % up it. | `createSimpleObject` and `selectionNames "light_lod1"` are the engine interfaces. | Defer: the model and its bounds are one asset's geometry. |
 | `lamp-patrol.sqf:103-112` (6,7) | A 1.2 s dual-beacon cycle of two 0.11 s pulses, intensity 1800, a 25 ms tick. | Presentation timing. | Keep. |
 | `lamp-alessio.sqf:3, 41, 69, 90, 141` (1,7) | The `C2_Alessio_Compat` patch gates the file; headlights are `LightCarHeadL01` and the rest; police is a `gyropharef` user action. | The gate is `isClass (configFile >> "CfgPatches" >> …)`, so the adapter does nothing when the addon is absent. The reflector names are that addon's children, reached through `configOf >> "Reflectors"`. | Keep: optional and capability gated, which is the required shape. |
