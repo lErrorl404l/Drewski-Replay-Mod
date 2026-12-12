@@ -54,7 +54,10 @@ BRP_fnc_turretPose={
     private _marker=_unit getVariable ["BRP_turretMarker",objNull];
     if (isNull _marker) exitWith {[_unit] call BRP_fnc_prepareTurretPose};
     _vehicle setVariable ["BRP_turretActiveUntil",diag_tickTime+0.25];
-    private _ray=vectorNormalized _direction; private _length=if (_ray select 2 < -0.01) then {((getPosATL _unit select 2)+1.5)/(-(_ray select 2)) min 100 max 4} else {100}; _marker setPosASL ((eyePos _unit) vectorAdd (_ray vectorMultiply _length));
+    // Eye height above the ground belongs to the model, so read it from
+    // eyePos and the terrain the eye stands over rather than from a literal.
+    private _eye=eyePos _unit;
+    private _ray=vectorNormalized _direction; private _length=if ((_ray select 2) < -0.01) then {(((_eye select 2)-(getTerrainHeightASL _eye))/(-(_ray select 2))) min 100 max 4} else {100}; _marker setPosASL (_eye vectorAdd (_ray vectorMultiply _length));
     if (diag_tickTime>=(_unit getVariable ["BRP_turretReady",0]) && {diag_tickTime>=(_unit getVariable ["BRP_turretRefresh",-1])}) then {
         _unit reveal [_marker,4]; _unit doTarget _marker; _unit doWatch _marker;
         _unit setVariable ["BRP_turretRefresh",diag_tickTime+0.05];

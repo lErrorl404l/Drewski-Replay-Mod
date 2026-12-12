@@ -10,8 +10,11 @@ BRP_fnc_whizzSound={
     // rifle round, so the fly-by sample is chosen from bulletFly1..12.
     private _cfg=configFile >> "CfgAmmo" >> "BulletBase";
     private _sample="";
-    private _index=(floor (random 12))+1;
-    private _fly=getArray (_cfg >> (format ["bulletFly%1",_index]));
+    // The config states which fly-by samples exist: take every array property
+    // whose name starts bulletFly, rather than assuming there are twelve.
+    private _flies=(configProperties [_cfg,"isArray _x",false]) select {(toLower (configName _x)) find "bulletfly"==0};
+    private _fly=[];
+    if (_flies isNotEqualTo []) then {_fly=getArray (_flies select (floor (random (count _flies))));};
     if (_fly isEqualTo []) then {_fly=getArray (_cfg >> "bulletFly1");};
     if (_fly isNotEqualTo [] && {(_fly select 0) isEqualType ""}) then {_sample=_fly select 0;};
     if (_sample=="") then {

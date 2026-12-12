@@ -101,8 +101,11 @@ BRP_fnc_turretPose={
         };
         if (vectorMagnitude _direction>0.01) then {
             private _ray=vectorNormalized _direction;
-            private _reach=if ((_ray select 2)< -0.01) then {(((getPosATL _unit select 2)+1)/(-(_ray select 2))) max 3 min 350} else {350};
-            _host lockCameraTo [(eyePos _unit) vectorAdd (_ray vectorMultiply _reach),_path,false];
+            // Eye height above the ground belongs to the model, so read it from
+            // eyePos and the terrain the eye stands over rather than from a literal.
+            private _eye=eyePos _unit;
+            private _reach=if ((_ray select 2)< -0.01) then {(((_eye select 2)-(getTerrainHeightASL _eye))/(-(_ray select 2))) max 3 min 350} else {350};
+            _host lockCameraTo [_eye vectorAdd (_ray vectorMultiply _reach),_path,false];
             _unit setVariable ["BR87_locked",[_host,_path]];
         };
     };
