@@ -250,7 +250,8 @@ command is documented there.
 - The sweep covered all 58 runtime files and recorded several hundred
   sites. This document groups them into 156 rows: one row per site, or one
   row for a run of identical sites within a file, with the line numbers
-  given. Three sites were replaced and 18 were deferred. The rest are kept.
+  given. Five sites were replaced, across the first and second passes, and 14
+  are deferred. The rest are kept.
 - Most sites already ask the engine: `configFile`, `configOf`, `isKindOf`,
   `getModelInfo`, `nearestTerrainObjects`, `selectionPosition`,
   `getUnitMovesInfo` and `getObjectViewDistance` are in use throughout.
@@ -262,6 +263,41 @@ command is documented there.
 - The one site the brief named as an example, the `aswm` swim test, stays:
   the engine has no swim predicate, and `stance` is not equivalent because it
   reports `UNDEFINED` for a falling body as well as a swimming one.
+
+## Second pass: the eighteen deferred rows
+
+The operator asked for every deferred row to be taken. Each was re-checked
+against the local index before it was touched: the wiki entries with
+`a3ref search` and `a3ref get`, and the classname and topic tables in
+`index.sqlite` with a direct query over `entries.data`. A row is only
+implemented where the property or command is documented there.
+
+| Deferred row | What the index actually offers | Decision in the second pass |
+| --- | --- | --- |
+| `pitch-map.sqf` 77 entries | `configClasses` and `configProperties` can enumerate the move states, but no documented class property links a generated pose clip to the vanilla move it replaces. | Still deferred: the map is the pose pack's contract. |
+| `animation.sqf:110-113` seat clips | `configProperties` can list the passenger clips. The pose slot is the array index, so any reordering or addition moves every pose to the wrong seat. | Still deferred: the order is consumed as data. |
+| `animation.sqf:142` downed clip words | No `CfgMoves` property in the index classifies a clip as downed. `lifeState` describes a live unit, not a recorded clip name. | Still deferred: no source. |
+| `animation.sqf:158` reload and throw words | The `CfgMoves` reference documents no action-class property, and no `CfgGesturesMale` topic exists in the index. | Still deferred: no source. |
+| `manual-camera.sqf:7` gait clip list | The clips are enumerable, but the table also declares walk, run, turn and strafe variants of each name. No property ranks them. | Still deferred: config cannot choose the forward gait. |
+| `manual-camera.sqf:43-46` gait speeds | `speed` is documented, but as "the animation playback speed", and the page says it "seems more akin to duration". It is not metres per second. | Still deferred: the documented property is the wrong quantity. |
+| `manual-camera.sqf:62, 195` eye heights | `eyePos` exists, but the default is needed before the walking camera has a body, and the 0.85 to 1.80 band is a user control limit, not a model fact. | Still deferred: no body to measure at the point of use. |
+| `vehicle.sqf:56` door leaves | `animateDoor` documents `CfgVehicles >> AnimationSources` with the `door` controller, and the file already walks it at line 51. | No change: the fixed four names run only when the vehicle declares no door source. Row corrected. |
+| `effects.sqf:220` tracer colour | Absent from the index: no page mentions `tracerColor`, and no config reference lists it. | Still deferred: an unverified property would remove the tracer. |
+| `dust.sqf:98, 120` dust table selection | The `CfgVehicles` outline lists a `…DustEffect` token with the prefix elided, and nothing else mentions it. | Still deferred: the full property name is unknown. |
+| `config-effects.sqf:48` fallback particle | The index documents no class that names a default impact effect for a round that carries no ammo class. | Still deferred: no source. |
+| `native-explosions.sqf:48, 53` simulation list | `timeToLive` appears in the index only as element 0 of `getShotInfo`, "effectiveTimeToLive", for a live projectile. It is not documented as a `CfgAmmo` property. | Still deferred: the swap would guess. |
+| `missiles.sqf:36` simulation list | Same as above. | Still deferred. |
+| `launcher-smoke.sqf:19` back-blast cloudlets | No page mentions the back-blast cloudlet, and no config reference lists a launcher back-blast property. | Still deferred: no source. |
+| `lamp-patrol.sqf:51-59` housing bounds | The code already calls `boundingBoxReal` on the housing and only uses the literals when a simple object returns empty or implausible bounds. | No change: already engine-first, with a documented guard. Row corrected. |
+| `sling.sqf:30` rope mount | No page mentions a sling attachment property; no `ropeCreate` alternative names one. | Still deferred: no source. |
+| `lighting.sqf:28-33` calendar | `dateToNumber`, `numberToDate` and the `setDate` leap-year note are all documented. | **Implemented** in this pass. |
+| `lamp-patrol.sqf:2-8, 30-38` hull table | `boundingBoxReal` is documented and already used for unknown hulls. | **Implemented** in this pass. |
+
+Of the eighteen, two are implemented, two were already engine-first and were
+wrongly recorded as deferred, and fourteen have no verified source. A guess in
+any of those fourteen would change what the viewer shows with nothing to
+confirm the property name.
+
 
 ## Verified signatures
 
@@ -282,8 +318,13 @@ configOf object                   // Config
 nearestTerrainObjects [position, types, radius, sort, 2D]  // Array of Objects
 getModelInfo object               // [path, name, ...]
 selectionNames object             // Array of Strings
+dateToNumber date                 // Number - year fraction, 0 = 1 Jan 00:00, 1 = 31 Dec 23:59
+numberToDate [year, time]         // Date
+boundingBoxReal object            // [[xmin, ymin, zmin], [xmax, ymax, zmax], boundingSphereRadius]
 ```
 
 `CfgMoves` declares `interpolateFrom[]`, `interpolateTo[]`,
 `interpolationSpeed`, `looped`, `speed` and `transitionsSimple[]`, which is
-why the transition and speed rows above name config as a candidate.
+why the transition rows above name config as a candidate. `speed` is the
+animation playback speed, not a movement speed, which is why the gait row
+stays deferred.
