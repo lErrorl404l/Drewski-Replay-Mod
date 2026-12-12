@@ -651,6 +651,12 @@ BRP_envExplained=false;
 BRP_envTolerance=0.01;
 
 BRP_envWindTolerance=0.5;
+// setWind has no transition argument: these hold the vector written so far and
+// the step that carries it to the new target while a change runs.
+BRP_envWindNext=[];
+BRP_envWindStep=[];
+// One transition line per chunk that starts a change, at most every ten seconds.
+BRP_envLogDue=0;
 
 BRP_fnc_envText={
     params ["_value"];
@@ -673,6 +679,10 @@ BRP_fnc_applyEnvironment = {
     params [["_snap",false]];
     private _v=BRP_environmentPending;
     if (count _v!=8) exitWith {};
+    // The recorder writes [year,month,day,hour,minute], so a replay longer than one
+    // in-game minute carries date changes mid-replay, not only at the start. The
+    // applied minute is the last one captured in the chunk, so the error is below
+    // one chunk of recorded time, a fraction of a degree of sun movement.
     if (!BRP_lightOverride && {(BRP_recordedDate isNotEqualTo (missionNamespace getVariable ["BRP_date",[]]))}) then {setDate BRP_recordedDate; BRP_date=+BRP_recordedDate;};
     if (count BR91_weatherOverride==3) then {
         _v=+_v;
@@ -685,8 +695,17 @@ BRP_fnc_applyEnvironment = {
         private _sky=[_date,(_v select 2)/1000,(_v select 4)/1000,_v select 3,_v select 5,(_v select 6)/1000,(_v select 7)/1000,_snap];
         [0,0,_sky] remoteExecCall ["BR102_fnc_viewerSettings",2];
     };
-    private _seconds=[5, 0] select (_snap);
+    // The next environment record arrives interval/rate real seconds from now.
+    // A setter takes its transition in game seconds and the engine divides it by
+    // timeMultiplier, so that span becomes the argument only after multiplying
+    // by the multiplier. A seek states zero: it lands on the recorded frame.
+    private _span=((BRP_interval/1000)/(BRP_rate max 0.1)) max 1;
+    private _seconds=[(_span*timeMultiplier) max 1, 0] select (_snap);
+    private _changes=[];
     if (_snap || {(_v select 2)!=(missionNamespace getVariable ["BRP_overcast",-1])}) then {
+        if (!_snap && {abs (overcast-(_v select 2)/1000)>0.0005}) then {
+            _changes pushBack format ["overcast %1->%2",[overcast] call BRP_fnc_envText,[(_v select 2)/1000] call BRP_fnc_envText];
+        };
         _seconds setOvercast ((_v select 2)/1000);
         BRP_overcast=_v select 2;
         ["overcast",(_v select 2)/1000,_seconds] call BRP_fnc_envApplied;
@@ -695,21 +714,80 @@ BRP_fnc_applyEnvironment = {
     if (_snap) then {forceWeatherChange; diag_log format ["Drewski Replay Mod weather snap t=%1",BRP_time];};
     private _weather=_v select [3,5];
     if (_snap || {(_weather isNotEqualTo (missionNamespace getVariable ["BRP_weather",[]]))}) then {
+        private _fogTo=if ((_v select 3) isEqualType []) then {(_v select 3) select 0} else {_v select 3};
+        private _wind=_v select 5;
+        private _to=[_wind select 0,_wind select 1];
+        if (!_snap) then {
+            if (abs ((fogParams select 0)-_fogTo)>0.0005) then {
+                _changes pushBack format ["fog %1->%2",[fogParams select 0] call BRP_fnc_envText,[_fogTo] call BRP_fnc_envText];
+            };
+            if (abs (rain-(_v select 4)/1000)>0.0005) then {
+                _changes pushBack format ["rain %1->%2",[rain] call BRP_fnc_envText,[(_v select 4)/1000] call BRP_fnc_envText];
+            };
+            if (abs (waves-(_v select 6)/1000)>0.0005) then {
+                _changes pushBack format ["waves %1->%2",[waves] call BRP_fnc_envText,[(_v select 6)/1000] call BRP_fnc_envText];
+            };
+            if (abs (lightnings-(_v select 7)/1000)>0.0005) then {
+                _changes pushBack format ["lightnings %1->%2",[lightnings] call BRP_fnc_envText,[(_v select 7)/1000] call BRP_fnc_envText];
+            };
+        };
         _seconds setFog (_v select 3); _seconds setRain ((_v select 4)/1000);
-        private _wind = _v select 5; setWind [_wind select 0,_wind select 1,true];
+        // Wind starts a ramp only when its target changes; an unchanged target
+        // leaves the watchdog to reassert a value another system replaced.
+        private _previous=BRP_envTarget getOrDefault ["wind",[]];
+        if (_snap) then {
+            BRP_envWindNext=[]; BRP_envWindStep=[];
+            setWind [_to select 0,_to select 1,true];
+        } else {
+            if (_previous isNotEqualTo _to) then {
+                private _from=if (count BRP_envWindNext==2) then {+BRP_envWindNext} else {[wind select 0,wind select 1]};
+                if ((_from distance2D _to)>BRP_envWindTolerance) then {
+                    _changes pushBack format ["wind %1->%2",[_from] call BRP_fnc_envText,[_to] call BRP_fnc_envText];
+                    private _delta=[(_to select 0)-(_from select 0),(_to select 1)-(_from select 1)];
+                    BRP_envWindNext=+_from;
+                    BRP_envWindStep=[(_delta select 0)/_span,(_delta select 1)/_span];
+                } else {
+                    BRP_envWindNext=[]; BRP_envWindStep=[];
+                    setWind [_to select 0,_to select 1,true];
+                };
+            };
+        };
         _seconds setWaves ((_v select 6)/1000); _seconds setLightnings ((_v select 7)/1000);
         BRP_weather=+_weather;
         ["fog",(if ((_v select 3) isEqualType []) then {+(_v select 3)} else {[_v select 3]}),_seconds] call BRP_fnc_envApplied;
         ["rain",(_v select 4)/1000,_seconds] call BRP_fnc_envApplied;
-        ["wind",[_wind select 0,_wind select 1],0] call BRP_fnc_envApplied;
+        ["wind",_to,0] call BRP_fnc_envApplied;
         ["waves",(_v select 6)/1000,_seconds] call BRP_fnc_envApplied;
         ["lightnings",(_v select 7)/1000,_seconds] call BRP_fnc_envApplied;
+    };
+    // One line when a transition begins, so a run can be read afterwards. The
+    // seconds stated are real seconds to the next record, not the setter's
+    // argument, and at most one line is written every ten seconds.
+    if (_changes isNotEqualTo [] && {diag_tickTime>=BRP_envLogDue}) then {
+        BRP_envLogDue=diag_tickTime+10;
+        diag_log format ["DREWSKI_ENV|transition|%1|seconds=%2|at=%3",_changes joinString "|",[_span] call BRP_fnc_envText,round BRP_time];
     };
 };
 BRP_fnc_environmentFrame = {
     if (BRP_loading || {diag_tickTime<BRP_envDue} || {count BRP_envTarget==0}) exitWith {};
     BRP_envDue=diag_tickTime+1;
     private _now=diag_tickTime;
+    // Wind has no transition argument: move the vector last written toward the
+    // target by one step a second, sized to cover the change in the span between
+    // records, and stop inside the tolerance the watchdog uses. The write goes
+    // through BRP_fnc_envApplied, so the watchdog rebases its reference and reads
+    // this as its own value rather than as drift.
+    if (count BRP_envWindStep==2 && {"wind" in BRP_envTarget}) then {
+        private _to=BRP_envTarget get "wind";
+        private _next=[(BRP_envWindNext select 0)+(BRP_envWindStep select 0),(BRP_envWindNext select 1)+(BRP_envWindStep select 1)];
+        if ((_next distance2D _to)<=BRP_envWindTolerance) then {
+            _next=+_to; BRP_envWindNext=[]; BRP_envWindStep=[];
+        } else {
+            BRP_envWindNext=_next;
+        };
+        setWind [_next select 0,_next select 1,true];
+        ["wind",_to,0] call BRP_fnc_envApplied;
+    };
     private _drifted=false;
     {
         _x params ["_name","_engine","_tolerance"];
