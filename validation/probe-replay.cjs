@@ -1775,7 +1775,7 @@ const SESSION_READY_MS = LOAD_ALLOWANCE * 1000;
 const SESSION_JOIN_MS = 180000;
 // A connection line states the player the engine assigns the session. The name
 // is not the profile name, so the id is what tells two sessions apart.
-const CONNECTED_ANY = /Player \S+ connected \(id=(\d+)\)/;
+const CONNECTED_ANY = /Player \S+(?: \(\d+\))? connected \(id=([^)]+)\)/;
 const SESSION_EVENT_MS = 120000;
 // The fix states the viewer count itself, so the proof reads the fix and not
 // the engine's wording. `left, <n> viewer(s) remain` and
