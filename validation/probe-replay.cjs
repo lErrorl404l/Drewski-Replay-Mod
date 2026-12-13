@@ -1662,6 +1662,15 @@ function targetDifference(one, two) {
     return '';
 }
 
+// The pair row's measured text for a pair that held, and the pattern that reads
+// it back. headless-smoke.cjs asks `pairHeld` rather than a word of its own, so
+// the gate cannot assert wording this command does not write.
+const PAIR_HELD = /\b\d+ samples, same fields, position within [\d.]+ m\b/;
+
+function pairMeasured(count) {
+    return count + ' samples, same fields, position within ' + PAIR_FLOOR.toFixed(2) + ' m';
+}
+
 function pairRow(difference, count) {
     const ok = count > 0 && difference === '';
     return {
@@ -1669,11 +1678,13 @@ function pairRow(difference, count) {
         expected: 'both runs state the same sample fields and the same placement target for every sample,'
             + ' each position within ' + PAIR_FLOOR.toFixed(2) + ' m and observed within '
             + PAIR_WINDOW_MS + ' ms',
-        measured: ok
-            ? count + ' samples, same fields, position within ' + PAIR_FLOOR.toFixed(2) + ' m'
-            : (count === 0 ? 'no FID samples' : difference),
+        measured: ok ? pairMeasured(count) : (count === 0 ? 'no FID samples' : difference),
         ok,
     };
+}
+
+function pairHeld(text) {
+    return PAIR_HELD.test(String(text));
 }
 
 // The fidelity rows weigh the report against the replay that was played, in the
@@ -2685,7 +2696,7 @@ module.exports = {
     parseLines, parseText, parseReport, judge, bodyOf, clockOf, maxGap, gapSplit, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, millisecondsOf,
     portOf, serverConfig, serverBasicConfig, freePort, nextFreePort, fidDifference, pairRow,
-    fidTargets, targetDifference, PAIR_FLOOR, fidelitySummary,
+    fidTargets, targetDifference, PAIR_FLOOR, PAIR_HELD, pairMeasured, pairHeld, fidelitySummary,
     headlessSlots, headlessArgv, following, sessionsRows, DISCONNECT_LINE, CONTROL_HANDLER,
     LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE,    driftOf, driftReadings, driftJudgement, DRIFT_FLOOR, DRIFT_HOLD, DRIFT_WINDOW,
     wedgeFacts,

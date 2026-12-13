@@ -14,7 +14,7 @@ const {
     parseLines, parseText, judge, maxGap, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, portOf,
     serverConfig, serverBasicConfig, fidDifference, pairRow, clockOf, driftOf, driftJudgement,
-    fidTargets, targetDifference, fidelitySummary,
+    fidTargets, targetDifference, PAIR_HELD, pairMeasured, pairHeld, fidelitySummary,
     headlessSlots, headlessArgv, following, sessionsRows,
     LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE, DISCONNECT_LINE, CONTROL_HANDLER,    runtimePlan, checkoutRevision,
     FRAME_CEILING_MS, CLOCK_SHARE, LOAD_ALLOWANCE, RUN_SLACK, DEFAULT_TIMEOUT
@@ -1073,7 +1073,18 @@ function maxGapOf(record) {
     equal(nothing.filter(line => line !== null).length, 0, 'no replacement reports nothing');
 }
 
-// 23. The fidelity row weighs the report in the recording's own frame: the
+// 23. The pair row's wording belongs to the probe, so the smoke gate reads it
+// through the probe's own predicate, and a change in the wording is caught here
+// rather than as a red gate that asserts a word the probe does not write.
+{
+    ok(pairHeld(pairMeasured(24)), 'the gate accepts the row the probe writes for a held pair');
+    ok(pairHeld('  pair  ' + pairRow('', 7).expected + '  ' + pairMeasured(7) + '  ok'),
+        'the gate accepts the whole printed pair row');
+    equal(pairHeld('24 samples, identical'), false, 'a word the probe never writes is not accepted');
+    equal(pairHeld(pairRow('sample 0: differs', 2).measured), false, 'a differing pair is not accepted');
+}
+
+// 24. The fidelity row weighs the report in the recording's own frame: the
 // runtime states each position offset from the replay origin, so a sample that
 // played where the recording put it scores zero, not the origin's 21 km.
 {

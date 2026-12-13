@@ -55,3 +55,21 @@ For private historical recordings, keep the original server log and trusted PBO 
 ```powershell
 .\validation\Test-Recording.ps1 -InputLog server.rpt -Baseline previous -Destination fresh -MinimumChannels 107
 ```
+
+## Gate repairs
+
+Two assertions in this folder were red on `integration` before the
+engine-walk work, and neither was caused by it. Both are fixed on
+`validation/fix-gate-scoring`. The fidelity row weighed the report's
+positions against absolute zero, because `probe-replay.cjs` called
+`parseFidLines` without the replay origin that `readRecording` states. On
+Altis every sample read 21 722 m out. `2f00d9e` reads the recording once
+in `fidelitySummary` and states its origin, and the same replay now scores
+0.120 m. The smoke gate asked for the word `identical` while the probe
+wrote `same fields`, so `headless-smoke.cjs` could not pass at either
+revision it was run on. `validation: assert the pair row the probe writes`
+gives the probe the wording and the gate the predicate that reads it, and
+the smoke run now passes every assertion. Each repair carries a
+regression case in `validation/tests/`, so the same drift fails where it
+is caused. The F3 manual QA found both defects, and its table names the
+revisions they survive (`.omo/evidence/final/F3-manual-qa.md`).

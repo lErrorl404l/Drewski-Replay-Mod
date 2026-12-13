@@ -16,6 +16,10 @@ const { spawnSync } = require('node:child_process');
 
 const REPO = path.join(__dirname, '..');
 const PROBE = path.join(__dirname, 'probe-replay.cjs');
+// The word this gate looks for is written by the probe, not by this file: asking
+// `pairHeld` means a change in the probe's wording cannot leave the gate
+// asserting a string the probe never writes.
+const { pairHeld } = require('./probe-replay.cjs');
 // The 23 s micro replay is the surface both cases use by default: vanilla, two
 // chunks, one walker, one car and one shot, and short enough to run as a gate.
 const MICRO = '/home/matt/.omo/evidence/task-88-micro/replays/'
@@ -82,7 +86,8 @@ function main(argv) {
     check('pair: the command passed', pair.status === 0, 'exit ' + pair.status);
     check('pair: the pair row held', /^\s+pair\s+.*\sok$/m.test(pair.text),
         (pair.text.match(/^\s+pair\s+.*$/m) || [''])[0].trim());
-    check('pair: the two runs sampled the same values', /\d+ samples, identical/.test(pair.text));
+    const pairRowLine = (pair.text.match(/^\s+pair\s+.*$/m) || [''])[0].trim();
+    check('pair: the two runs sampled the same values', pairHeld(pairRowLine), pairRowLine);
 
     console.log('');
     if (failures === 0) {
