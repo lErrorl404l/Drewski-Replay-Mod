@@ -185,7 +185,7 @@ command is documented there.
 | --- | --- | --- | --- |
 | `dust.sqf:42, 65, 39, 73-77` (7) | The dust tables are keyed `Left` and `Right`, the vehicle arrays are `leftDustEffects` and `rightDustEffects`, and an unmatched surface falls back to `Default`. | `getArray (configOf _vehicle >> "leftDustEffects")` and the table lookup, already used. | Keep: already config. |
 | `dust.sqf:86` (2) | The rear contact points are `dustbackright` and `dustbackleft`. | `selectionPosition` is the engine query, and a missing selection already falls back to `boundingBoxReal`. | Keep. |
-| `dust.sqf:98, 120` (1,7) | Two engine tables exist, `CfgDustEffectsCar` and `CfgDustEffectsTank`, and `Tank` chooses the second. | The `CfgVehicles` reference lists a `…DustEffect` token, which suggests a per-class dust declaration, but the local index does not give its full name or meaning. | Defer: the candidate is unverified, and a wrong property name would silently remove dust for every vehicle. |
+| `dust.sqf:98, 120` (1,7) | The choice is between the `CfgDustEffectsCar` and `CfgDustEffectsTank` tables, and `Tank` chooses the second. Five dust tables exist in all. | Both tables hold `Both`, `Left` and `Right`. `leftDustEffects` and `DustEffects` are declared on `CfgVehicles >> Car`. `rightDustEffects` is the sibling array, seen only as an inherited value on a vehicle, and its declaring class was not queried. `CfgDustEffectsCar >> Left` has 71 entries. | Defer: the table choice and the per-vehicle array are both config, but the swap is the work of todo 7. |
 | `dust.sqf:115, 117, 127, 131` (6) | 5 m/s starts dust, 400 m render radius, 8 emitters, 300 ms per puff, 0.6 s life, `#particlesource`. | `#particlesource` is the engine emitter class. The rest is budget tuning. | Keep. |
 | `config-effects.sqf:12, 35` (4,6) | The cloudlet parameters that need a real surface are `intensity`, `surfnormal`, `inspeed` and `disttosurface`; lifetime is clamped 0.06 to 10 s. | The parameter list is the `CfgCloudlets` schema, read from the config entry. | Keep. |
 | `config-effects.sqf:18-26` (4) | Explosion effects are `explosionEffects`, surface hits are `HitEffects`, and a wrapper child has `simulation == "particles"`. | `getText` and `isClass` on the config, already used. | Keep: already config. |
@@ -282,21 +282,21 @@ implemented where the property or command is documented there.
 | `manual-camera.sqf:43-46` gait speeds | `speed` is documented, but as "the animation playback speed", and the page says it "seems more akin to duration". It is not metres per second. | Still deferred: the documented property is the wrong quantity. |
 | `manual-camera.sqf:62, 195` eye heights | `eyePos` exists, but the default is needed before the walking camera has a body, and the 0.85 to 1.80 band is a user control limit, not a model fact. | Still deferred: no body to measure at the point of use. |
 | `vehicle.sqf:56` door leaves | `animateDoor` documents `CfgVehicles >> AnimationSources` with the `door` controller, and the file already walks it at line 51. | No change: the fixed four names run only when the vehicle declares no door source. Row corrected. |
-| `effects.sqf:220` tracer colour | Absent from the index: no page mentions `tracerColor`, and no config reference lists it. | Still deferred: an unverified property would remove the tracer. |
-| `dust.sqf:98, 120` dust table selection | The `CfgVehicles` outline lists a `…DustEffect` token with the prefix elided, and nothing else mentions it. | Still deferred: the full property name is unknown. |
+| `effects.sqf:220` tracer colour | The tint comes from the ammo `model` basename, reproduced at `weapons_f` line 4106: `B_762x51_Tracer_Red >> model` is `\A3\Weapons_f\Data\bullettracer\tracer_red`, and the green round differs in that property alone. | Still deferred, adopted by todo 8: the draw colour and the tint are two separate reads, and the tint needs a per-round `model` walk. |
+| `dust.sqf:98, 120` dust table selection | Five tables exist, `CfgDustEffectsCar` among them, and each holds `Both`, `Left` and `Right`. `leftDustEffects` and `DustEffects` are declared on `CfgVehicles >> Car`. `rightDustEffects` is the sibling array, seen only as an inherited value on a vehicle, and its declaring class was not queried. `CfgDustEffectsCar >> Left` carries the surface keys, `Default` among them. | Still deferred, adopted by todo 7: the table class and the per-vehicle array both come from config, and the swap needs its own measurement. |
 | `config-effects.sqf:48` fallback particle | The index documents no class that names a default impact effect for a round that carries no ammo class. | Still deferred: no source. |
 | `native-explosions.sqf:48, 53` simulation list | `timeToLive` appears in the index only as element 0 of `getShotInfo`, "effectiveTimeToLive", for a live projectile. It is not documented as a `CfgAmmo` property. | Still deferred: the swap would guess. |
 | `missiles.sqf:36` simulation list | Same as above. | Still deferred. |
-| `launcher-smoke.sqf:19` back-blast cloudlets | No page mentions the back-blast cloudlet, and no config reference lists a launcher back-blast property. | Still deferred: no source. |
+| `launcher-smoke.sqf:19` back-blast cloudlets | `CfgWeapons >> <launcher> >> GunParticles >> effect1 >> effectName` names the effect set, `RocketBackEffectsRPGNT` on `launch_RPG32_F` and `RocketBackEffectsNLAWNT` on `launch_NLAW_F`. | Still deferred, adopted by todo 11: one engine-side mapping step remains between the effect set and the cloudlet class. |
 | `lamp-patrol.sqf:51-59` housing bounds | The code already calls `boundingBoxReal` on the housing and only uses the literals when a simple object returns empty or implausible bounds. | No change: already engine-first, with a documented guard. Row corrected. |
 | `sling.sqf:30` rope mount | No page mentions a sling attachment property; no `ropeCreate` alternative names one. | Still deferred: no source. |
 | `lighting.sqf:28-33` calendar | `dateToNumber`, `numberToDate` and the `setDate` leap-year note are all documented. | **Implemented** in this pass. |
 | `lamp-patrol.sqf:2-8, 30-38` hull table | `boundingBoxReal` is documented and already used for unknown hulls. | **Implemented** in this pass. |
 
 Of the eighteen, two are implemented, two were already engine-first and were
-wrongly recorded as deferred, and fourteen have no verified source. A guess in
-any of those fourteen would change what the viewer shows with nothing to
-confirm the property name.
+wrongly recorded as deferred, eleven have no verified source, and three have a
+verified source that a later todo adopts. A guess in any of those eleven would
+change what the viewer shows with nothing to confirm the property name.
 
 
 ## Verified signatures
