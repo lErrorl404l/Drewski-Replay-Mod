@@ -2,6 +2,7 @@
 BRP_fxPaths=[]; BRP_fxObjects=createHashMap; BRP_fxTransient=[]; BRP_fxSounds=[];
 BRP_soundCache=createHashMap;
 BRP_turretStreaks=[]; BRP_pendingEffects=[];
+BRP_tracerTints=createHashMap;
 BRP_fnc_clearEffects={
     BRP_turretStreaks=[]; BRP_pendingEffects=[]; BRP_nativePending=[]; BRP_fxQueue=[];
     {deleteVehicle (_x select 0);} forEach BRP_nativeBlasts; BRP_nativeBlasts=[];
@@ -164,7 +165,7 @@ BRP_fnc_effectEvent={
         if (_native) exitWith {};
         private _velocity=_r param [6,[]];
         if (BRP_bulletLines && {count _velocity==3} && {count BRP_turretStreaks<128}) then {
-            BRP_turretStreaks pushBack [_pos,_velocity,BRP_time];
+            BRP_turretStreaks pushBack [_pos,_velocity,BRP_time,_roundClass];
         };
         private _weapon=_r param [7,""];private _mode=_r param [8,""];
         if (_legacyVehicle) then {
@@ -210,14 +211,37 @@ BRP_fnc_effectEvent={
         BRP_fxSounds pushBack [_handle,diag_tickTime+8];
     };
 };
+// The tint comes from the ammo model's basename: CfgAmmo >> B_762x51_Tracer_Red >>
+// model is \A3\Weapons_f\Data\bullettracer\tracer_red, and the green round differs
+// in that property alone. The colour is the basename only, so a class with no
+// model, or a model this file does not name, keeps the amber line the viewer has
+// always drawn. One line per class, so a replay of many frames logs each class once.
+BRP_fnc_tracerTint={
+    params ["_ammo"];
+    private _cached=BRP_tracerTints getOrDefault [_ammo,[]];
+    if (_cached isNotEqualTo []) exitWith {_cached};
+    private _model=if (_ammo=="") then {""} else {toLower getText (configFile >> "CfgAmmo" >> _ammo >> "model")};
+    private _parts=_model splitString "\/";
+    private _base="";
+    {_base=_x} forEach _parts;
+    private _tint=switch (_base) do {
+        case "tracer_red": {[1,.25,.12,.9]};
+        case "tracer_green": {[.45,1,.24,.9]};
+        case "tracer_yellow": {[1,.8,.36,.9]};
+        default {[1,.78,.42,.9]};
+    };
+    BRP_tracerTints set [_ammo,_tint];
+    diag_log format ["DREWSKI_TRACER|ammo=%1|model=%2|color=%3",_ammo,[_base,"none"] select (_base==""),_tint];
+    _tint
+};
 BRP_fnc_drawTurretShots={
     BRP_turretStreaks=BRP_turretStreaks select {
-        _x params ["_origin","_vel","_time"];
+        _x params ["_origin","_vel","_time",["_ammo",""]];
         private _age=(BRP_time-_time)/1000;
         if (_age>=0 && {_age<0.09} && {BRP_playing}) then {
             private _head=_origin vectorAdd (_vel vectorMultiply (_age+0.006));
             private _tail=_origin vectorAdd (_vel vectorMultiply ((_age-0.008) max 0));
-            drawLine3D [ASLToAGL _tail,ASLToAGL _head,[1,.78,.42,.9]];
+            drawLine3D [ASLToAGL _tail,ASLToAGL _head,[_ammo] call BRP_fnc_tracerTint];
             true
         } else {false}
     };
