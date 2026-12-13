@@ -5,6 +5,13 @@ BRP_camPos=BRP_origin vectorAdd [0,-35,20]; BRP_velocity=[0,0,0];
 BRP_yaw=0; BRP_pitch=-25; BRP_yawTarget=0; BRP_pitchTarget=-25;
 BRP_speed=15; BRP_fov=0.75; BRP_fovTarget=0.75; BRP_acceleration=0.4; BRP_smoothing=0.18; BRP_wheelMode=1;
 BRP_anchor=[]; BRP_anchorDistance=30; BRP_followLast=[];
+// The frame loop runs whether or not playback does, so the measured frame delta
+// describes the renderer, not the replay. A paused replay under setAccTime 0 can
+// report a zero delta, which stops the camera ease and leaves the mouse
+// unanswered, and when it reports the frame time it holds a 0.18 s look lag and
+// a 0.4 s travel ease to wall clock against a world that is not moving. One
+// fixed step keeps both eases to a constant number of frames in either case.
+BRP_stillDelta=0.016;
 // Mouse sensitivity scales the look and the orbit pan and tilt together, so one
 // number keeps their proportion. It lives in the profile, because Arma keeps its
 // own mouse sensitivity in an engine input setting that no script can read.
@@ -71,10 +78,13 @@ BRP_fnc_anchor = {
 };
 BRP_fnc_keyDown = {
     params ["_display","_key"];
-    // Date edits own their keys; typing 1/2/3/4 must not alter the camera or timeline.
+    // Date edits own their keys; typing 1/2/3/4 must not alter the camera or
+    // timeline, and a space is a character typed into one.
     if (BRP_cursor && {ctrlType (focusedCtrl _display)==2}) exitWith {false};
-    if (BRP_cursor && {_key==57} && {ctrlType (focusedCtrl _display)==1}) exitWith {false};
-    if (BRP_cursor && {ctrlType (focusedCtrl _display) in [4,5]} && {_key in [28,57,200,208,203,205,201,209,199,207]}) exitWith {false};
+    // A focused button would take Space as its own press and a focused list or
+    // combo would take it as a selection, so neither keeps it: the pause case
+    // below answers Space and returns true, which stops the control seeing it.
+    if (BRP_cursor && {ctrlType (focusedCtrl _display) in [4,5]} && {_key in [28,200,208,203,205,201,209,199,207]}) exitWith {false};
     private _repeat=BRP_keys getOrDefault [_key,false]; BRP_keys set [_key,true];
     if (_key in [34,36,37,46]) exitWith {
         if (!_repeat) then {
@@ -151,6 +161,15 @@ BRP_fnc_cameraFrame = {
     if (DRC_mode=="walk") exitWith {[_dt] call DRC_fnc_walkFrame};
     if (DRC_mode=="helmet") exitWith {[_dt] call DRC_fnc_helmetFrame};
     if (DRC_mode in ["gun","vehicle"]) exitWith {[_dt] call DRC_fnc_mountFrame};
+    // The free camera holds its look and its travel to the measured frame, which
+    // a held replay does not have. Under setAccTime 0 the delta can read zero,
+    // which stops the 0.18 s look ease and leaves the mouse unanswered, and
+    // where it reads the frame time it ties the ease to wall clock against a
+    // world that is not moving. Playback that is not advancing therefore takes
+    // the fixed step, so both eases settle on frame count in either case. The
+    // modes above keep the measured delta, because their travel is stated in
+    // metres per second and must follow the clock.
+    if (!(call BRP_fnc_transportLive)) then {_dt=BRP_stillDelta;};
     private _ease=if (BRP_smoothing<=0) then {1} else {1-exp (-_dt/BRP_smoothing)};
     private _yawDelta=((BRP_yawTarget-BRP_yaw+540) mod 360)-180;
     BRP_yaw=(BRP_yaw+_yawDelta*_ease+360) mod 360;
