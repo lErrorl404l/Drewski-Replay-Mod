@@ -1,0 +1,3 @@
+Move page check skipped: no exported replay PBO was given.
+{"archiveRecords":5983,"richMotion":283,"visualRevisions":20,"soldierClass":"B_Soldier_F","vehicleClass":"C_Offroad_01_F","downMs":4682,"recoveryMs":6685,"build":"222.154089","ace":false,"longIdentifiers":[],"moveTableName":"CfgMovesMaleSdr","moveStateRows":5575,"modMoveStates":0,"modMoveSample":[],"movePageTag":null,"movePageRows":0}
+{"archiveRecords":5983,"richMotion":283,"visualRevisions":20,"soldierClass":"B_Soldier_F","vehicleClass":"C_Offroad_01_F","downMs":4682,"recoveryMs":6685,"build":"222.154089","ace":false,"longIdentifiers":[],"moveTableName":"CfgMovesMaleSdr","moveStateRows":5575,"modMoveStates":0,"modMoveSample":[],"movePageTag":"M367","movePageRows":3}

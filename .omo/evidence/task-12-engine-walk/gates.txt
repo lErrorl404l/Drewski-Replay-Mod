@@ -1,0 +1,57 @@
+# Gates for PR 115, run 2026-12-13T07:20Z
+
+## node validation/check-runtime-sqf.cjs
+
+Result: PASS (0 unlisted errors, 0 accepted)
+
+## node producer/tests/move-pages.cjs
+PASS: a page with no table encodes to M366 and decodes to the same actors.
+PASS: a page with a table encodes to M367, keeps the table and the same actors.
+PASS: the packed page keeps the M367 tag, the table and the actors.
+PASS: the archived M366 page from the pre-change converter decodes.
+
+## node producer/tests/portable-mission.cjs
+PASS: 6 mission addOns cases passed.
+
+## pwsh -File scripts/Update-RecorderHashes.ps1 -Check
+Recorder hashes current.
+
+## pwsh -File recorder/tests/Test-Install-Linux.ps1
+Payload digest: 4d98b4eaddd893cbbca2ba86515fb07ead9f4958f5afba97b7cbd42f4aff6769 (20 files).
+PASS: preview list, install, payload bytes, idempotent reinstall, no backslash paths, case-fold refusal, customized file protection, redirected folder refusal, upgrade hashes current.
+
+## node scripts/tests/mission-files.cjs
+PASS: an oversized member is refused before writing.
+PASS: an edit during packing is reported, not packed.
+
+## node producer/tests/cli.cjs
+PASS: an unwritable input folder falls back to ./replays and says so.
+PASS: CLI parity suite complete.
+
+## node producer/tests/decode.cjs --engine pwsh
+sessions 2
+malformed 0
+combined 02edfc5ad34179b48e980c88422339e70796b2d6e11748c6af6ce54d616ef0c1
+
+## node recorder/tests/check-capture.cjs fresh capture (runs/rhs) plus its exported PBO
+{"archiveRecords":6365,"richMotion":220,"visualRevisions":20,"soldierClass":"rhsusf_army_ocp_rifleman","vehicleClass":"rhsusf_m1025_w","downMs":3894,"recoveryMs":5950,"build":"222.154089","ace":false,"longIdentifiers":[],"moveTableName":"CfgMovesMaleSdr","moveStateRows":6023,"modMoveStates":410,"modMoveSample":["rhs_passenger_apc_generic01_settlein","rhs_passenger_apc_generic01","rhs_passenger_apc_generic02_settlein"],"movePageTag":"M367","movePageRows":8,"movePageActors":2}
+
+## node recorder/tests/check-capture.cjs retail fixture (predates the feature)
+AssertionError [ERR_ASSERTION]: Expected one moveTable record in this single-round capture
+exit 1
+
+## node recorder/tests/check-capture.cjs with an M366 export as the third argument
+Error: The move page replay\moves\0.sqf carries M366 and no recorded move-state table
+exit 1
+
+## pwsh -File validation/Test-LinuxRoundTrip.ps1 (capture, convert, check-capture with the PBO)
+Linux round trip passed.
+  Sessions:   1
+  Receipt:    session 1, terrain VR, durationMs 16593
+  PBO:        226973 bytes, 86 members
+  PBO SHA256: 4ff1351483fbfd76c55a58083ba891c80a59bb5950546ed212a896594b3e5cdc
+  check-capture passed with the exported PBO as its third argument (the new page assertion).
+
+## pwsh -File scripts/Update-RecorderHashes.ps1 -Rebuild -Out /tmp/rebuilt.json
+Wrote /tmp/rebuilt.json with the current digest of 20 files.
+reproducible: 20 files, every rebuilt digest is present in the committed manifest
