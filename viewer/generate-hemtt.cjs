@@ -26,13 +26,9 @@ function replace(name, entries) {
     }
     fs.rmSync(directory, { recursive: true, force: true });
     fs.mkdirSync(directory, { recursive: true });
-    fs.writeFileSync(path.join(directory, '$PBOPREFIX$'), name);
-    // The released addons keep their historical PBO prefix, which does not
-    // follow the project prefix.
-    fs.writeFileSync(path.join(directory, 'addon.toml'), [
-        'ignore_pboprefix = true',
-        '',
-    ].join('\n'));
+    // Both generated addons sit at the project path, so neither needs an
+    // addon.toml exception. The seat pose links in seats.cjs use the same path.
+    fs.writeFileSync(path.join(directory, '$PBOPREFIX$'), 'dr\\addons\\' + name);
     for (const [file, data] of entries) {
         const target = path.join(directory, file);
         fs.mkdirSync(path.dirname(target), { recursive: true });
