@@ -38,6 +38,14 @@ function replace(name, entries) {
 }
 
 function generate() {
+    // A checkout can still hold the retired seat addon from an older generator
+    // run, and HEMTT would build it again. Remove it before the sources are
+    // written, so a stale folder cannot bring the deleted pack back.
+    const retired = path.join(addons, 'dr364seats');
+    if (path.basename(path.dirname(retired)) !== 'addons') {
+        throw new Error('Refusing to replace ' + retired);
+    }
+    fs.rmSync(retired, { recursive: true, force: true });
     replace('dr_portable', reader.assets());
     console.log('Generated the HEMTT addon sources in ' + addons);
 }
