@@ -151,6 +151,25 @@ jobs:
           node-version: '22'
       - name: Audit citations
         run: node scripts/tests/audit-citations.cjs
+  runtime-revision:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs the pull request against its merge base, so both ends
+          # of the diff must be in the clone.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Runtime revision gate
+        # github.base_ref is set on a pull request only. A push has no base to
+        # compare with, and the default would measure the branch against itself,
+        # so the gate runs there as its own cases only.
+        if: github.event_name == 'pull_request'
+        run: node validation/check-runtime-revision.cjs --base "origin/${{ github.base_ref }}"
+      - name: Runtime revision gate cases
+        run: node validation/tests/check-runtime-revision.cjs
   packer:
     runs-on: ${{ matrix.os }}
     strategy:
