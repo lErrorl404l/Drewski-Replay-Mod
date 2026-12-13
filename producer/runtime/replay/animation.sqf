@@ -45,16 +45,47 @@ BRP_fnc_phaseCurve={
     if (_loop) then {_p=_p mod 1;};
     _p max 0 min 1
 };
-BRP_fnc_posePhase={
-    params ["_o","_clip","_slot","_cfgRoot","_start","_a","_b","_f"];
+// A clip's loop flag and duration come from the loaded config first. A replay
+// recorded with a mod can name a state the viewer's config does not hold, so
+// the capture's recorded move table is the second source and the fixed 1000 s
+// non-looping default is the third. The config number is the playback speed in
+// cycles per second, so the phase duration is its reciprocal. Zero (a state in
+// neither source) gives 1/(0 max 0.001)=1000 s: arbitrary, but finite and
+// crash-free, and it is the value the replay shipped with. 1e9 and above is the
+// engine's static sentinel, not a speed, so it also falls to that default.
+BRP_fnc_clipMeta={
+    params ["_cfgRoot","_clip"];
     private _key=_cfgRoot+":"+_clip;
     private _meta=BRP_clipConfig getOrDefault [_key,[]];
-    if (count _meta==0) then {
-        private _cfg=configFile >> _cfgRoot >> "States" >> _clip;
-        private _speed=getNumber (_cfg >> "speed");
-        _meta=[getNumber (_cfg >> "looped")>0,if (_speed<0) then {-_speed} else {1/(_speed max 0.001)}];
-        BRP_clipConfig set [_key,_meta];
+    if (count _meta>0) exitWith {_meta};
+    private _cfg=configFile >> _cfgRoot >> "States" >> _clip;
+    private _loop=getNumber (_cfg >> "looped")>0;
+    private _speed=getNumber (_cfg >> "speed");
+    private _source="config";
+    if !(isClass _cfg) then {
+        private _table=(missionNamespace getVariable ["BRP_moveDefs",createHashMap]) getOrDefault [toLower _cfgRoot,createHashMap];
+        private _row=_table getOrDefault [toLower _clip,[]];
+        _source="default";
+        // A recorded row is [name,file,speed,looped]. A short or malformed row
+        // falls to the default instead of raising.
+        if ((_row isEqualType []) && {count _row>=4}) then {
+            _speed=_row param [2,0]; _loop=_row param [3,false]; _source="recorded";
+        } else {
+            _speed=0; _loop=false;
+        };
     };
+    private _found=_source;
+    private _sentinel=_speed>=1e9;
+    if (_sentinel) then {_speed=0; _loop=false; _source="default";};
+    private _duration=if (_speed<0) then {-_speed} else {1/(_speed max 0.001)};
+    _meta=[_loop,_duration];
+    BRP_clipConfig set [_key,_meta];
+    diag_log format ["DREWSKI_CLIP|state=%1|source=%2|found=%3|duration=%4|sentinel=%5",_clip,_source,_found,_duration,_sentinel];
+    _meta
+};
+BRP_fnc_posePhase={
+    params ["_o","_clip","_slot","_cfgRoot","_start","_a","_b","_f"];
+    private _meta=[_cfgRoot,_clip] call BRP_fnc_clipMeta;
     _meta params ["_loop","_duration"];
     private _pa=_a param [8,[-1,-1,1]]; private _pb=_b param [8,_pa];
     private _id=_o getVariable ["BRP_id",-1];
@@ -146,7 +177,7 @@ BRP_fnc_gesturePose={
     private _weight=1;
     if (_validA) then {_weight=_wa;};
     if (_validB) then {_weight=if (_validA) then {_wa+(_wb-_wa)*_f} else {_wb};};
-    private _meta=BRP_clipConfig getOrDefault [_root+":"+_gesture,[false,1]];
+    private _meta=[_root,_gesture] call BRP_fnc_clipMeta;
     // Phase-derived age avoids restarting the entry envelope when seeking into
     // an already-running gesture (checkpoint start timestamps may be synthetic).
     private _age=((BRP_time-_gstart) max (_gphase*(_meta select 1)*1000/(_speed max 0.05))) max 0;
@@ -198,21 +229,21 @@ BRP_fnc_animate={
         if (count _handoff==2) then {
             // Capture offset once, then decay it instead of freezing the old phase.
             private _offset=(_handoff select 0)-_phase;
-            private _loop=getNumber (configFile >> _moves >> "States" >> _anim >> "looped")>0;
+            private _meta=[_moves,_anim] call BRP_fnc_clipMeta;
+            private _loop=_meta select 0;
             if (_loop && {_offset>0.5}) then {_offset=_offset-1;};
             if (_loop && {_offset< -0.5}) then {_offset=_offset+1;};
             _handoff pushBack _offset;
             // The previous fixed 240 ms correction could reverse a walking cycle.
             // Bound correction speed to half the nominal cycle rate (smoothstep's
             // maximum derivative is 1.5), while keeping the first pose continuous.
-            private _meta=BRP_clipConfig getOrDefault [_moves+":"+_anim,[false,1]];
             _handoff pushBack (240 max (3000*abs _offset*(_meta select 1)/(_speed max 0.05)));
             _o setVariable ["BRP_phaseHandoff",_handoff];
         };
         if (count _handoff==4) then {
             private _u=((BRP_time-(_handoff select 1))/(_handoff select 3)) max 0 min 1;
             _phase=_phase+(_handoff select 2)*(1-_u*_u*(3-2*_u));
-            if (getNumber (configFile >> _moves >> "States" >> _anim >> "looped")>0) then {_phase=(_phase+1) mod 1;} else {_phase=_phase max 0 min 1;};
+            if (([_moves,_anim] call BRP_fnc_clipMeta) select 0) then {_phase=(_phase+1) mod 1;} else {_phase=_phase max 0 min 1;};
             if (_u>=1) then {_o setVariable ["BRP_phaseHandoff",[]];};
         };
         // Stable/action/vehicle poses retain the display-frame phase evaluation.
