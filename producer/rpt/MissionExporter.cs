@@ -34,6 +34,12 @@ public sealed partial class MissionExporter {
     readonly List<object> missionObjects=new List<object>();
     readonly SortedDictionary<int,MoveTable> moveTables=new SortedDictionary<int,MoveTable>();
     readonly HashSet<string> classes=new HashSet<string>();
+    // Gait bands are derived once, at the end, from the velocities already in the
+    // recording. A sample counts only while the actor's recorded move state names
+    // an on-foot posture and a gait, so vehicles, swimmers and the idle states
+    // that hold the same position stream cannot set the bands.
+    readonly Dictionary<int,int> gaitOf=new Dictionary<int,int>();
+    readonly List<double>[] gaitSpeeds=new List<double>[]{new List<double>(),new List<double>(),new List<double>()};
     string temp,spool,states,world,mission;
     string positionReference="ASL";
     long order,fragmentBytes,unsupportedProjectiles;
@@ -204,6 +210,19 @@ public sealed partial class MissionExporter {
         for(int p=0;p<total;p++)foreach(int c in a.Parts[p])text.Append(Char.ConvertFromUtf32(c));
         object[] value=Arr(new SimpleParser(text.ToString()).Parse());
         if(kind==0 && (value.Length<23 || !(value[0] is bool)))throw new FormatException("Invalid visual state");
+        if(kind==0){
+            // The move name is the engine's own statement of stance and gait:
+            // AmovPercMwlk is a standing walk, AmovPercMrun a standing run and
+            // AmovPercMeva the sprint. A seated or swimming state names neither.
+            string move=value.Length>4 && value[4] is string ? ((string)value[4]).ToLowerInvariant() : String.Empty;
+            bool onFoot=move.StartsWith("amovperc",StringComparison.Ordinal) ||
+                move.StartsWith("amovpknl",StringComparison.Ordinal) || move.StartsWith("amovppne",StringComparison.Ordinal);
+            int gait=-1;
+            if(onFoot) gait=move.IndexOf("meva",StringComparison.Ordinal)>=0 || move.IndexOf("mspr",StringComparison.Ordinal)>=0 ? GaitBands.Sprint
+                : move.IndexOf("mrun",StringComparison.Ordinal)>=0 ? GaitBands.Run
+                : move.IndexOf("mwlk",StringComparison.Ordinal)>=0 ? GaitBands.Walk : -1;
+            gaitOf[id]=gait;
+        }
         if(kind==3 && value.Length!=8)throw new FormatException("Invalid environment state");
         if(kind==4){if(value.Length!=3)throw new FormatException("Invalid identity state");Str(value[0]);Str(value[1]);identities[id]=value;}
         if(kind==5){
@@ -229,6 +248,7 @@ public sealed partial class MissionExporter {
             Emit(new object[]{"a",t,id,Int(r[8])==1});
         }
         if(origin==null)origin=pos;
+        if(full)SampleGait(id,vel);
         var motion=new List<object>(new object[]{full?"m":"l",t,id,pos,dir,up,vel,eye});
         if(full && r.Length>=21){
             double phase=Num(r[18]),gesture=Num(r[19]),speed=Num(r[20]);
@@ -244,6 +264,21 @@ public sealed partial class MissionExporter {
         if(full && r.Length>=29)motion.Add(r.Skip(26).Take(3).Select(v=>(object)(Num(v)/100)).ToArray());
         if(full && r.Length==31)motion.Add(new object[]{Num(r[29]),Num(r[30])/1000});
         Emit(motion.ToArray());
+    }
+    // Collect one horizontal speed per recorded velocity sample, filed under the
+    // gait the engine named. Past the cap every second sample is dropped, so the
+    // medians keep their shape without holding a long replay in memory.
+    void SampleGait(int id,object[] vel){
+        int gait;if(!gaitOf.TryGetValue(id,out gait) || gait<0)return;
+        double x=Num(vel[0]),y=Num(vel[1]);
+        double speed=Math.Sqrt(x*x+y*y);
+        if(speed<GaitBands.MovingSpeed || speed>GaitBands.MaximumGaitSpeed)return;
+        var list=gaitSpeeds[gait];
+        if(list.Count>=50000){
+            for(int i=0;i<list.Count;i+=2)list[i/2]=list[i];
+            list.RemoveRange((list.Count+1)/2,list.Count-(list.Count+1)/2);
+        }
+        list.Add(speed);
     }
     // A truncated recording reports the heartbeat that ends it. Rows after that
     // point lie past the last state the recorder proved, so the replay stops there.
@@ -435,10 +470,16 @@ public sealed partial class MissionExporter {
             Stage="Writing standalone mission";
             object[] start=origin??new object[]{100,100,10};
             var manifest=new List<object>{1,world,mission,duration,Interval,chunks,classes.OrderBy(s=>s).ToArray(),start,warnings.ToArray(),rich.Count>0,positionReference};
+            // Derived once for this replay, from this replay's own samples. The
+            // runtime receives the five boundaries and never computes them.
+            object[] gaitBands=GaitBands.Derive(gaitSpeeds[0],gaitSpeeds[1],gaitSpeeds[2]);
+            Console.Out.WriteLine(GaitBands.Text(gaitBands));
             // Appended, never renumbered: a reader of fields 0 to 10 is unaffected.
-            if(!String.IsNullOrEmpty(RuntimeRevision))manifest.Add(RuntimeRevision);
+            // Field 11 is always present so field 12 has one fixed position.
+            manifest.Add(RuntimeRevision??String.Empty);
+            manifest.Add(new object[]{gaitBands[1],gaitBands[2],gaitBands[3],gaitBands[4],gaitBands[5],gaitBands[6],gaitBands[0]});
             Data(Path.Combine(temp,"replay","manifest.sqf"),manifest.ToArray());
-            File.WriteAllText(Path.Combine(temp,"export-report.json"),FastReplayJson.Write(new Dictionary<string,object>{{"source",Path.GetFileName(input)},{"world",world},{"mission",mission},{"utc",recordedUtc},{"durationMs",duration},{"chunks",chunks},{"states",stateCount},{"internedStateEvents",stateInternHits},{"entities",definitions.Count},{"richEntities",rich.Count},{"warnings",warnings},{"sourceQuality",quality},{"ignoredProjectileRecords",unsupportedProjectiles},{"combatEffects",combatEffects},{"grenadePaths",grenadePaths}}),new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(temp,"export-report.json"),FastReplayJson.Write(new Dictionary<string,object>{{"source",Path.GetFileName(input)},{"world",world},{"mission",mission},{"utc",recordedUtc},{"durationMs",duration},{"chunks",chunks},{"states",stateCount},{"internedStateEvents",stateInternHits},{"entities",definitions.Count},{"richEntities",rich.Count},{"warnings",warnings},{"sourceQuality",quality},{"ignoredProjectileRecords",unsupportedProjectiles},{"combatEffects",combatEffects},{"grenadePaths",grenadePaths},{"gaitBands",new Dictionary<string,object>{{"derived",gaitBands[0]},{"walk",gaitBands[1]},{"walkRun",gaitBands[2]},{"run",gaitBands[3]},{"runSprint",gaitBands[4]},{"sprint",gaitBands[5]},{"movingSamples",gaitBands[6]}}}}),new UTF8Encoding(false));
             // Only this job's verified private spool is removed, never input files.
             if(Path.GetFullPath(spool)!=Path.Combine(Path.GetFullPath(temp),"work"))throw new IOException("Invalid work path");
             Directory.Delete(spool,true);

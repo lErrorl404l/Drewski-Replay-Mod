@@ -11,7 +11,7 @@ waitUntil {sleep 0.05; !isNull player && {!isNull findDisplay 46}};
 call compile preprocessFileLineNumbers "replay\read117.sqf";
 call compile preprocessFileLineNumbers "replay\cue-tracks.sqf";
 BRP_manifest = parseSimpleArray loadFile "replay\manifest.sqf";
-if (!(count BRP_manifest in [10,11,12]) || {(BRP_manifest select 0) != 1} || {toLower (BRP_manifest select 1) != toLower worldName}) exitWith {hint "Drewski Replay Mod: missing/unsupported replay data or wrong terrain.";};
+if (!(count BRP_manifest in [10,11,12,13]) || {(BRP_manifest select 0) != 1} || {toLower (BRP_manifest select 1) != toLower worldName}) exitWith {hint "Drewski Replay Mod: missing/unsupported replay data or wrong terrain.";};
 BRV4_objects=[];
 // Optional static scenery; older recordings contain an empty or absent snapshot.
 if (fileExists "replay\mission-objects.sqf") then {
@@ -66,6 +66,22 @@ BRP_positionReference=BRP_manifest param [10,"ASL"];
 if (!(BRP_positionReference in ["ASL","ATL"])) exitWith {hint "Drewski Replay Mod: unsupported position reference.";};
 // Real recordings are ASL. Explicit ATL fixtures resolve terrain at each sampled XY.
 BRP_fnc_worldPosition={params ["_p"]; if (BRP_positionReference=="ATL") then {ATLToASL _p} else {+_p}};
+// Gait bands arrive from the recording: the converter derives one set per replay
+// from that replay's own moving on-foot speeds. A replay that carries none, or a
+// probe that states an override, is named in the log beside the bands in use.
+BRP_gaitFallback=[1.65,2.15,3.8,4.95,6.3];
+BRP_gaitBands=BRP_gaitFallback; BRP_gaitSource="fallback"; BRP_gaitSamples=0;
+private _gaitField=BRP_manifest param [12,[]];
+if ((_gaitField isEqualType []) && {(count _gaitField)==7} && {(_gaitField select 6) isEqualType true} && {(_gaitField select 6)}) then {
+    private _five=_gaitField select [0,5];
+    if (({(_x isEqualType 0)} count _five)==5) then {BRP_gaitBands=_five; BRP_gaitSource="derived";};
+};
+if ((_gaitField isEqualType []) && {(count _gaitField)==7} && {(_gaitField select 5) isEqualType 0}) then {BRP_gaitSamples=_gaitField select 5;};
+private _gaitOverride=missionNamespace getVariable ["BRP_gaitBandsOverride",[]];
+if ((_gaitOverride isEqualType []) && {(count _gaitOverride)==5} && {({(_x isEqualType 0)} count _gaitOverride)==5}) then {
+    BRP_gaitBands=_gaitOverride; BRP_gaitSource="override";
+};
+diag_log format ["DREWSKI_GAIT|source=%1|bands=%2|movingSamples=%3",BRP_gaitSource,BRP_gaitBands,BRP_gaitSamples];
 BRP_duration = BRP_manifest select 3;
 BRP_interval = BRP_manifest select 4;
 BRP_origin = [BRP_manifest select 7] call BRP_fnc_worldPosition;

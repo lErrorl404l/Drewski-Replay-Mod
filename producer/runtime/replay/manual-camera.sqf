@@ -40,10 +40,23 @@ DRC_fnc_footfalls={
         diag_log format ["DRCCAM|boots|route=%1|class=%2|result=%3|pos=%4",_route,typeOf DRC_boots,DRC_boots,getPosATL DRC_boots];
     };
     private _rates=DRC_gaits apply {_x select 2};
-    private _rate=if (_pace<1.65) then {(_rates select 0)*_pace/1.65} else {
-        if (_pace<3.8) then {linearConversion [1.65,3.8,_pace,_rates select 0,_rates select 1,true]} else {linearConversion [3.8,6.3,_pace,_rates select 1,_rates select 2,true]}
+    // Five boundaries, each named once: the walk pace, the walk/run split, the
+    // run pace, the run/sprint split and the sprint pace. They come from the
+    // recording's own distribution, so the proxy soldier changes gait where this
+    // replay's samples changed, not where a constant measured elsewhere put it.
+    private _walk=BRP_gaitBands select 0; private _split=BRP_gaitBands select 1; private _run=BRP_gaitBands select 2;
+    private _lope=BRP_gaitBands select 3; private _sprint=BRP_gaitBands select 4;
+    private _rate=if (_pace<_walk) then {(_rates select 0)*_pace/_walk} else {
+        if (_pace<_run) then {linearConversion [_walk,_run,_pace,_rates select 0,_rates select 1,true]} else {linearConversion [_run,_sprint,_pace,_rates select 1,_rates select 2,true]}
     };
-    private _gait=if (DRC_height<1.17) then {3} else {if (_pace<2.15) then {0} else {[2, 1] select (_pace<4.95)}};
+    private _gait=if (DRC_height<1.17) then {3} else {if (_pace<_split) then {0} else {[2, 1] select (_pace<_lope)}};
+    // The counters state which gait each selected frame took, so a run before and
+    // after a band change can be compared without watching the screen.
+    DRC_gaitCounts set [_gait,(DRC_gaitCounts select _gait)+1];
+    DRC_gaitSeen=DRC_gaitSeen+1;
+    if ((DRC_gaitSeen mod 500)==0) then {
+        diag_log format ["DRCCAM|gaitcounts|walk=%1|run=%2|evade=%3|crouch=%4|samples=%5|source=%6|bands=%7",DRC_gaitCounts select 0,DRC_gaitCounts select 1,DRC_gaitCounts select 2,DRC_gaitCounts select 3,DRC_gaitSeen,BRP_gaitSource,BRP_gaitBands];
+    };
     (DRC_gaits select _gait) params ["_clip","_edges","_nativeRate"];
     _rate=_rate min (_rates select 2);
     DRC_boots setPosASL DRC_feet;
@@ -61,7 +74,18 @@ DRC_mode="free"; DRC_subject=-1; DRC_slot=0; DRC_label="";
 DRC_trim=[0,0,0]; DRC_pan=0; DRC_tilt=0; DRC_host=objNull;
 DRC_height=1.55; DRC_gunSpeed=0.35; DRC_trimVelocity=[0,0,0];
 DRC_panTarget=0; DRC_tiltTarget=0;
-DRC_walkSpeed=1.65; DRC_motion=1; DRC_step=0; DRC_walkVelocity=[0,0,0];
+DRC_walkSpeed=(BRP_gaitBands select 0); DRC_gaitCounts=[0,0,0,0]; DRC_gaitSeen=0; DRC_motion=1; DRC_step=0; DRC_walkVelocity=[0,0,0];
+// Probe pace: a number is one pace, [from,to] ramps across the replay, and a
+// negative result means a normal replay, which never states BRP_walkProbe.
+DRC_fnc_probePace={
+    private _probe=missionNamespace getVariable ["BRP_walkProbe",0];
+    if (_probe isEqualType 0) exitWith {if (_probe>0) then {_probe} else {-1}};
+    if (_probe isEqualType [] && {(count _probe)==2} && {(_probe select 0) isEqualType 0} && {(_probe select 1) isEqualType 0}) exitWith {
+        private _f=if (BRP_duration>0) then {((BRP_time/BRP_duration) max 0 min 1)} else {0};
+        (_probe select 0)+((_probe select 1)-(_probe select 0))*_f
+    };
+    -1
+};
 // [display name, right/forward/up offset, local yaw, pitch, FOV]
 DRC_gunShots=[
     ["Right rail",[0.13,0.17,0.055],-3,0,0.94],
@@ -117,6 +141,7 @@ DRC_fnc_transform={
 DRC_fnc_key={params ["_key"]; [0,1] select (BRP_keys getOrDefault [_key,false])};
 DRC_fnc_input={
     if (BRP_cursor) exitWith {[0,0,0]};
+    if ((call DRC_fnc_probePace)>0) exitWith {[0,1,0]};
     private _v=[([32] call DRC_fnc_key)-([30] call DRC_fnc_key),([17] call DRC_fnc_key)-([31] call DRC_fnc_key),([16] call DRC_fnc_key)-([44] call DRC_fnc_key)];
     _v
 };
@@ -194,7 +219,8 @@ DRC_fnc_walkFrame={
     private _input=call DRC_fnc_input;
     DRC_height=(DRC_height+(_input select 2)*_dt*0.85) max 0.85 min 1.80;
     private _move=(_r vectorMultiply (_input select 0)) vectorAdd (_f vectorMultiply (_input select 1));
-    private _speed=(DRC_walkSpeed*(1+2.8*([42] call DRC_fnc_key))) min 6.3;
+    private _probe=call DRC_fnc_probePace;
+    private _speed=if (_probe>0) then {_probe} else {(DRC_walkSpeed*(1+2.8*([42] call DRC_fnc_key))) min (BRP_gaitBands select 4)};
     private _want=(vectorNormalized _move) vectorMultiply _speed;
     DRC_walkVelocity=DRC_walkVelocity vectorAdd ((_want vectorDiff DRC_walkVelocity) vectorMultiply (1-exp (-_dt/BRP_acceleration)));
     private _travel=DRC_walkVelocity vectorMultiply _dt;
@@ -212,9 +238,9 @@ DRC_fnc_walkFrame={
     };
     private _distance=_next distance2D _base;
     DRC_feet=_next;
-    private _pace=(_distance/(_dt max 0.001)) min 6.3;
+    private _pace=(_distance/(_dt max 0.001)) min (BRP_gaitBands select 4);
     [_distance,_pace,_dt] call DRC_fnc_footfalls;
-    private _effort=(_pace/6.3) min 1;
+    private _effort=(_pace/(BRP_gaitBands select 4)) min 1;
     DRC_step=DRC_step+_distance*(150/(1+_pace*0.20));
     private _a=DRC_motion*(_pace min 1)*(0.018+0.064*_effort);
     private _s=DRC_step;
