@@ -44,6 +44,16 @@ function check(what, ok, detail) {
     if (!ok) failures += 1;
 }
 
+// One pattern per probe row, owned once: the check that the row held and the
+// detail line it prints read the same expression.
+const PLAYBACK_ROW = /^\s+playback\s+.*\sok$/m;
+const PLAYBACK_END = /^\s+replay end\s+.*$/m;
+const PAIR_ROW = /^\s+pair\s+.*\sok$/m;
+
+function rowOf(text, pattern) {
+    return (text.match(pattern) || [''])[0].trim();
+}
+
 function run(label, argumentsList) {
     const started = Date.now();
     const result = spawnSync(process.execPath, [PROBE].concat(argumentsList), {
@@ -77,16 +87,15 @@ function main(argv) {
     const play = run('play', ['--play', options.play].concat(shared));
     check('play: the command passed', play.status === 0, 'exit ' + play.status);
     check('play: the verdict reads pass', /^\s+verdict\s+pass$/m.test(play.text));
-    check('play: the playback row held', /^\s+playback\s+.*\sok$/m.test(play.text),
-        (play.text.match(/^\s+playback\s+.*$/m) || [''])[0].trim());
-    const playEnd = (play.text.match(/^\s+replay end\s+.*$/m) || [''])[0].trim();
+    check('play: the playback row held', PLAYBACK_ROW.test(play.text),
+        rowOf(play.text, PLAYBACK_ROW));
+    const playEnd = rowOf(play.text, PLAYBACK_END);
     check('play: the end marker landed on the duration', playEnd !== '' && /ok$/.test(playEnd), playEnd);
 
     const pair = run('pair', ['--pair', options.pair].concat(shared));
     check('pair: the command passed', pair.status === 0, 'exit ' + pair.status);
-    check('pair: the pair row held', /^\s+pair\s+.*\sok$/m.test(pair.text),
-        (pair.text.match(/^\s+pair\s+.*$/m) || [''])[0].trim());
-    const pairRowLine = (pair.text.match(/^\s+pair\s+.*$/m) || [''])[0].trim();
+    const pairRowLine = rowOf(pair.text, PAIR_ROW);
+    check('pair: the pair row held', PAIR_ROW.test(pair.text), pairRowLine);
     check('pair: the two runs sampled the same values', pairHeld(pairRowLine), pairRowLine);
 
     console.log('');
