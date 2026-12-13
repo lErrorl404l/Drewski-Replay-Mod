@@ -142,8 +142,8 @@ BRP_fnc_cameraFrame = {
     // A probe states a pace in metres per second so the shoulder camera can be
     // measured without a mouse. A normal replay never sets BRP_walkProbe, and
     // the probe gate refuses to state its own name.
-    private _probe=missionNamespace getVariable ["BRP_walkProbe",0];
-    if (_probe isEqualType 0 && {_probe>0}) exitWith {
+    private _probe=call DRC_fnc_probePace;
+    if (_probe>0) exitWith {
         if (DRC_mode!="walk") then {["walk"] call DRC_fnc_mode;};
         [_dt] call DRC_fnc_walkFrame;
     };
