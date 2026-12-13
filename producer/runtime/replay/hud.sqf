@@ -6,48 +6,65 @@
 // Measured at safeZoneH 1.176 in a 768-tall window: a 7.2-unit block draws
 // 217 px (0.283 of the window, stated 0.288); the same block without the factor
 // draws 190 px (0.247), so the factor is required, not a double count.
-BRP_gridH = safeZoneH/25;
-BRP_gridW = safeZoneW/40;
-// A future user-tunable interface size would replace these five tiers, read
-// once here. Nothing else in the layout carries a size of its own.
-BRP_fontTimecode = 0.58;   // status clock
-BRP_fontBody = 0.46;       // the scrubber's visible range
-BRP_fontHeading = 0.52;    // panel headings
-BRP_fontPanel = 0.7;      // panel rows and buttons
-BRP_fontGuide = 0.6;      // control guide, wrapped in its panel
+BRP_layoutColumns = 40;
+BRP_layoutRows = 25;
+BRP_gridH = safeZoneH/BRP_layoutRows;
+BRP_gridW = safeZoneW/BRP_layoutColumns;
+// A side panel is a fifth of the window wide, so it carries its own tiers and
+// not the full-width band's. A tier is stated in grid rows, so it keeps its
+// proportion to the panel at every resolution and interface size: one row is
+// 1/25 of the window height, so the body tier is a fortieth of the window and
+// the clock is a nineteenth. Every tier sits inside BRP_fontBand, the fraction
+// of the window height that reads without taking the view.
+BRP_fontTimecode = 0.48;   // status clock: the largest line in a panel
+BRP_fontBody = 0.34;       // rate, chunk, actors, revision, seek hint
+BRP_fontHeading = 0.4;     // panel headings
+BRP_fontPanel = 0.38;      // panel rows, buttons and the pause badge
+BRP_fontGuide = 0.34;      // control guide, wrapped in its panel
+BRP_fontBand = [0.012,0.02];
 // The HUD is a video player: a status panel on the left, a controls panel on
 // the right, and a scrubber in the gap between them along the bottom. A region
-// is stated in grid units, 40 columns across and 25 rows down, so it follows
-// the interface size and the resolution and never a pixel size.
+// is a fraction of the safe zone, so it keeps its proportion to the window at
+// every resolution, interface size and monitor scale, and never a pixel size.
 //
+// The two panels take the same stated fraction of the safe zone width, one on
+// each side, and the scrubber takes what is left between them.
 // This table is the only place a region is placed. BRP_fnc_hudLayout reads it
 // and BRP_fnc_compactTimeline draws from the rectangles it returns.
 // Variant 0 is the side-by-side player. Variant 1 is chosen below 1.55, so a
 // 4:3 window stacks the two panels and gives them the width instead of
 // shrinking the type. 1.55 sits between 4:3 and 16:10, so a 16:10 window keeps
 // the side-by-side layout even when the safe zone border trims the ratio. Both
-// variants clear the menus bar at the top of the dialog and leave one row under
-// the scrubber.
+// variants clear the menus bar at the top of the dialog and leave a margin
+// under the scrubber.
 BRP_layoutStackBelow = 1.55;
+// Each side panel takes this fraction of the safe zone width, the same on both
+// sides, at every aspect. The controls panel states the same value, so the
+// scrubber is the gap that is left.
+BRP_layoutSideFraction = 0.2;
+// The margin to the safe zone edge, and the gutter between a panel and the
+// scrubber, as fractions of the safe zone width.
+BRP_layoutMargin = 0.012;
+BRP_layoutGutter = 0.008;
 // Rows of the safe zone's 25: the height the scrubber keeps at every aspect.
 // The layout test weighs it, so any future edit to the table pays it here.
 BRP_layoutScrubberMin = 2.0;
 BRP_layoutTable = [
-    // variant, key, column, row, columns, rows
-    [0,"status",             0.8,  2.6, 11.0, 18.4],
-    [0,"controls",          28.2,  2.6, 11.0, 18.4],
-    [0,"scrubber",          12.6, 21.6, 14.8,  2.4],
-    [0,"statusCollapsed",    0.8,  2.6, 11.0,  2.2],
-    [0,"controlsCollapsed", 28.2,  2.6, 11.0,  2.2],
-    [1,"status",             0.8,  2.6, 38.4,  7.8],
-    [1,"controls",           0.8, 11.0, 38.4, 10.2],
-    [1,"scrubber",           0.8, 21.6, 38.4,  2.4],
-    [1,"statusCollapsed",    0.8,  2.6, 38.4,  2.2],
-    [1,"controlsCollapsed",  0.8, 11.0, 38.4,  2.2]
+    // variant, key, x, y, width, height: fractions of the safe zone
+    [0,"status",            0.012, 0.104, 0.2,   0.736],
+    [0,"controls",          0.788, 0.104, 0.2,   0.736],
+    [0,"scrubber",          0.22,  0.864, 0.56,  0.096],
+    [0,"statusCollapsed",   0.012, 0.104, 0.2,   0.088],
+    [0,"controlsCollapsed", 0.788, 0.104, 0.2,   0.088],
+    [1,"status",            0.02,  0.104, 0.96,  0.312],
+    [1,"controls",          0.02,  0.44,  0.96,  0.408],
+    [1,"scrubber",          0.02,  0.864, 0.96,  0.096],
+    [1,"statusCollapsed",   0.02,  0.104, 0.96,  0.088],
+    [1,"controlsCollapsed", 0.02,  0.44,  0.96,  0.088]
 ];
-// The rectangles are grid units, so the caller states the safe zone and the
-// window's aspect, and gets the three regions plus the two collapsed variants
-// back, one set per variant.
+// The rectangles are fractions of the safe zone, so the caller states the safe
+// zone and the window's aspect, and gets the three regions plus the two
+// collapsed variants back, one set per variant.
 // The safe zone cannot state the aspect: its two numbers are the 4:3 view
 // port's units, so a 16:9 window reports them equal (measured 1.17655 by
 // 1.17642). The window's aspect is the only number that names the shape, so it
@@ -70,7 +87,11 @@ BRP_fnc_hudLayout = {
 // The rows a collapsed panel hides. Its heading stays, so the panel opens again
 // from either display.
 BRP_hudStatusBody=[101,103,122,123,124,125];
-BRP_hudControlsBody=[110,111,112,113,114,115,116,117,118,119,120,127];
+BRP_hudControlsBody=[110,111,112,113,114,115,116,117,118,119,120,127,128,129];
+// The controls the clean view draws. The dialog carries the full set, so a
+// control in this list is the transport a viewer needs while the cursor is up,
+// and the layout test refuses one that the layout does not place.
+BRP_hudCleanControls=[100,101,102,103,104,105,106,107,108,109,121,122,123,124,125,127,128,129];
 // A collapsed panel is a session choice. It is a global, so it survives the
 // dialog closing and the layout being rebuilt.
 if (isNil "BRP_statusCollapsed") then {BRP_statusCollapsed=false;};
@@ -84,7 +105,7 @@ BRP_fnc_uiFollowSafeZone = {
     if (_now isEqualTo BRP_uiSafeZone) exitWith {};
     private _was=BRP_uiSafeZone;
     BRP_uiSafeZone=_now;
-    BRP_gridH=safeZoneH/25; BRP_gridW=safeZoneW/40;
+    BRP_gridH=safeZoneH/BRP_layoutRows; BRP_gridW=safeZoneW/BRP_layoutColumns;
     // The regions are committed from the table, so they are laid out again in
     // place. The controls dialog creates its panels once, at open time, so it is
     // rebuilt; the selection, the search text and the roster scroll are globals
@@ -199,6 +220,14 @@ BRP_fnc_buildHud = {
     } else {
         private _hint=_display ctrlCreate ["RscStructuredText",104];
         _hint ctrlSetStructuredText parseText format ["<t color='#E6C280'>%1</t>",call BRP_fnc_hintText];
+        // The clean view has no cursor, so the transport rows show the state
+        // and the key instead of a button. The dialog keeps the full set.
+        private _cleanPlay=_display ctrlCreate ["RscText",128];
+        _cleanPlay ctrlSetText "Play  (Space)";
+        _cleanPlay ctrlSetTextColor [0.7,0.88,0.89,1];
+        private _cleanSeek=_display ctrlCreate ["RscText",129];
+        _cleanSeek ctrlSetText "Seek 15 s  (arrow keys)";
+        _cleanSeek ctrlSetTextColor [0.5,0.65,0.68,1];
     };
     if (_interactive) then {
         private _smoothing=_display ctrlCreate ["RscCombo",117];
@@ -285,6 +314,9 @@ BRP_fnc_hudFrame = {
         [103,_guide,"#A6B8C2"] call _rich;
     };
     [105,format ["VISIBLE RANGE   %1  -  %2",[BRP_window select 0] call BRP_fnc_clock,[BRP_window select 1] call BRP_fnc_clock]] call _text;
+    // The clean view shows the transport as text, so the play state and the
+    // seek keys are on screen while the cursor is up.
+    [128,["Play  (Space)","Pause  (Space)"] select BRP_playing] call _text;
     if (BRP_cursor) then {
         [110,["Play (Space)", "Pause (Space)"] select (BRP_playing)] call _text;
     };
