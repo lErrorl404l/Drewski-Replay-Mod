@@ -8,10 +8,13 @@ const masks = {
 masks.Full='pelvis spine spine1 spine2 spine3 camera weapon launcher neck neck1 head face_hub leftshoulder leftarm leftarmroll leftforearm leftforearmroll lefthand lefthandring lefthandring1 lefthandring2 lefthandring3 lefthandpinky1 lefthandpinky2 lefthandpinky3 lefthandmiddle1 lefthandmiddle2 lefthandmiddle3 lefthandindex1 lefthandindex2 lefthandindex3 lefthandthumb1 lefthandthumb2 lefthandthumb3 rightshoulder rightarm rightarmroll rightforearm rightforearmroll righthand righthandring righthandring1 righthandring2 righthandring3 righthandpinky1 righthandpinky2 righthandpinky3 righthandmiddle1 righthandmiddle2 righthandmiddle3 righthandindex1 righthandindex2 righthandindex3 righthandthumb1 righthandthumb2 righthandthumb3 leftupleg leftuplegroll leftleg leftlegroll leftfoot lefttoebase rightupleg rightuplegroll rightleg rightlegroll rightfoot righttoebase'.split(' ');
 
 const {limits,mounts,xml,key,storage,className,keyName} = require('../../producer/portable/lib/registry.cjs');
-const native = require('../../producer/bake/lib/motion-config.json');
+// The recorded page drives the bake, not this default. The standing rifle idle
+// is a clip every install carries, so the slot keys hold a valid path before
+// the replay assigns a recorded file.
+const defaultPath = 'a3\\anims_f\\data\\anim\\sdr\\mov\\erc\\stp\\ras\\rfl\\amovpercmstpsraswrfldnon.rtm';
 const flags='aiming="";aimingBody="";head="";weaponIK=0;leftHandIKBeg=0;leftHandIKEnd=0;leftHandIKCurve[]={0};rightHandIKBeg=0;rightHandIKEnd=0;rightHandIKCurve[]={0};variantsPlayer[]={};variantsAI[]={};connectTo[]={};interpolateTo[]={};interpolateWith[]={};';
 function assets() {
-  const states=[], defaults=[], defaultPath=native.amovpercmstpsraswrfldnon.file;
+  const states=[], defaults=[];
   for(const [mask,count] of Object.entries(limits))for(let i=0;i<count;i++){
     const slot=storage(mask,i);
     for(const [mode] of mounts){

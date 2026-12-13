@@ -1,7 +1,7 @@
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),crypto=require('crypto');
 const C=require('./lib/pose-codec.cjs'),G=require('./lib/gaze.cjs'),F=require('./lib/formats.cjs');
-const pivots=require('./lib/bind-pivots.json'),cfg=require('./lib/motion-config.json');
-const names=Object.keys(cfg).sort(),{windows,mapping,knots}=require('./timing.cjs'),{simplify}=require('./decimate.cjs');
+const pivots=require('./lib/bind-pivots.json');
+const names=require('../portable/lib/animation-names.json'),native=new Map(names.map((name,index)=>[name,index])),{windows,mapping,knots}=require('./timing.cjs'),{simplify}=require('./decimate.cjs');
 const {readTracks}=require('./lib/read-tracks.cjs');
 const upper=['spine','spine1','neck','neck1','head'];
 const stance=[...upper,'pelvis','leftupleg','leftleg','leftfoot','lefttoebase','rightupleg','rightleg','rightfoot','righttoebase','spine2','spine3','leftshoulder','rightshoulder','leftarm','rightarm','leftforearm','rightforearm','lefthand','righthand','weapon'];
@@ -34,8 +34,20 @@ const {parseData}=require('./lib/sqf-data.cjs');
 const read=(root,f)=>parseData(fs.readFileSync(path.join(root,f),'utf8'));
 // The export names its own move-state table; an older export has no such page.
 const moveStates=root=>{const f=path.join(root,'move-states.sqf');return fs.existsSync(f)?read(root,'move-states.sqf'):[];};
+// The recorded table gives each state's file, speed and loop flag, so the bake
+// reads what the running game reported instead of a snapshot of one install.
+const moveTable=root=>{const table=new Map();
+ for(const [, ,rows] of moveStates(root))for(const [name,file,speed,looped] of rows){
+  const key=String(name).toLowerCase();
+  if(!table.has(key))table.set(key,{file,speed,looped});
+ }
+ return table;
+};
 function bake(root,work,g){
- const idx=0;
+ const idx=0,table=moveTable(root);
+ // A capture made before the recorder wrote the move table names no state file
+ // or speed. Baking it would write a replay with no animation, so stop here.
+ if(!table.size)throw new Error('This capture carries no move table, so its replay would have no animation. Record the round with the current recorder and convert that log.');
  const out=path.join(work,'animation',String(g));
  fs.mkdirSync(out,{recursive:true});const manifest=read(root,'manifest.sqf'),from=240000*g,to=Math.min(manifest[3],from+240000);
  const shots=new Map();for(let i=g*16;i<Math.min(manifest[5],(g+1)*16);i++){for(const [,r] of read(root,'chunks/'+i+'.sqf')[6])if(r[0]==='f'&&r[3]==='shot'){if(!shots.has(r[2]))shots.set(r[2],[]);shots.get(r[2]).push(r[1]);}}
@@ -46,11 +58,11 @@ function bake(root,work,g){
      if(typeof state[24]==='string' && state[24]) gestures.add(state[24]);
    }
    if(!src.poses.length)continue;
-   const {segments,calculate}=G.track(src),moves=[],gest=[],adjust=[],ranges=windows(src.states);
-   for(let i=0;i<segments.length;i++){const s=segments[i];if(!s.use)continue;const n=names.indexOf(s.name);
+   const {segments,calculate}=G.track(src,table,native),moves=[],gest=[],adjust=[],ranges=windows(src.states);
+   for(let i=0;i<segments.length;i++){const s=segments[i];if(!s.use)continue;const n=native.get(s.name);
      const v=s.knots.map(r=>[r[1],+r[8][0].toFixed(5),+r[8][2].toFixed(4)]);
      const walking=/^amovp(?:erc|knl|pne)m(?:wlk|run|spr|eva|tac)/.test(s.name)&&!s.name.includes('_');
-     const loop=s.use.loop||(walking&&(cfg[s.name].looped===undefined||v.some((r,j)=>j&&v[j-1][1]-r[1]>.5)));
+     const loop=s.use.loop||(walking&&(table.get(s.name)?.looped===undefined||v.some((r,j)=>j&&v[j-1][1]-r[1]>.5)));
      moves.push([s.t,segments[i+1]?.t??to+16000,'DR365N'+n,+(1000*s.use.duration).toFixed(3),loop,knots(v,loop),s.name]);used.add(n);
    }
    if(!moves.length)continue;

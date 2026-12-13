@@ -1,23 +1,38 @@
 const C=require('./pose-codec.cjs'),{pbo}=require('./formats.cjs');
-const config=require('./motion-config.json');
 const game=require('./game-data.cjs').animationsFile(process.env.BELLUM_POSE_GAME);
-const archive=pbo(game).files,cache=new Map();
-function clip(name){
+const archive=pbo(game).files,decoded=new WeakMap();
+let warnedAxis=false;
+// A state's file, speed and loop flag come from the recorded move table alone.
+// A state the capture did not name has no row and cannot be baked.
+function clip(table,name){
+ let cache=decoded.get(table);
+ if(!cache){cache=new Map();decoded.set(table,cache);}
  if(cache.has(name))return cache.get(name);
- const attrs=config[name]||{};
+ const attrs=table.get(name)||{};
  const file=(attrs.file||'').toLowerCase().replaceAll('\\','/').replace(/^a3\/anims_f\/data\//,'');
  const bytes=archive.get(file);let result;
  if(bytes?.subarray(0,4).toString()==='BMTR'){try{result={...C.decode(bytes),duration:attrs.speed<0?-attrs.speed:1/attrs.speed,loop:!!attrs.looped};}catch(e){console.warn('Using original playback for '+name+': '+e.message);}}
  cache.set(name,result);return result;
 }
-const idle=clip('amovpercmstpsraswrfldnon'),axis=C.rot(C.inv(C.absolutePose(idle.frames[0])(C.gun)[0]),[0,-1,0]);
+// The aim axis needs one decoded clip. Prefer the standing rifle idle, and take
+// the table's first state when this capture does not name it.
+function axisOf(table){
+ const idle=clip(table,'amovpercmstpsraswrfldnon')||clip(table,String(table.keys().next().value||''));
+ if(!idle){
+  if(!warnedAxis){warnedAxis=true;console.warn('Aim correction skipped: the recorded move table names no decodable idle state (amovpercmstpsraswrfldnon or the first recorded state).');}
+  return null;
+ }
+ return C.rot(C.inv(C.absolutePose(idle.frames[0])(C.gun)[0]),[0,-1,0]);
+}
 function lower(rows,t,read){let a=0,b=rows.length;while(a<b){const m=(a+b)>>1;if(read(rows[m])<=t)a=m+1;else b=m;}return a-1;}
 const sat=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=sat(x);return x*x*(3-2*x);};
-function track(source){
- const segments=[];
+function track(source,table,native){
+ const axis=axisOf(table),segments=[];
  for(const [t,v] of source.states){
   const name=String(v[4]||'').toLowerCase(),gesture=(v[24]||'').toLowerCase();
-  const use=v[0]&&!v[5]&&v[10]<0&&/^(amov|aidl|aadj)/.test(name)&&clip(name);
+  // A state outside the recorded table, or outside the native name list, keeps
+  // the engine's own playback; only both together can be baked as a pose.
+  const use=v[0]&&!v[5]&&v[10]<0&&/^(amov|aidl|aadj)/.test(name)&&native.has(name)&&clip(table,name);
   if(!segments.length||segments.at(-1).name!==name||!!segments.at(-1).use!==!!use)segments.push({t,name,use,knots:[]});
  }
  for(const r of source.poses){const s=lower(segments,r[1],a=>a.t);if(s>=0&&r[8]?.[0]>=0)segments[s].knots.push(r);}
@@ -42,11 +57,11 @@ function track(source){
   }
   const f=r[1]-l[1]>2000||r[1]===l[1]?0:sat((t-l[1])/(r[1]-l[1])),v=l[9].map((x,k)=>x+f*(r[9][k]-x));
   const body=blend(idx,0);
- 
+
   const raised=j=>/s(ras|opt)wrfl/.test(segments[j].name)?1:0;
   const factor=idx&&segments[idx-1].use?raised(idx-1)+(raised(idx)-raised(idx-1))*ease((t-s.t)/245):raised(idx);
   let result=body;
-  if(factor && Math.hypot(...v)>=.5){
+  if(factor && axis && Math.hypot(...v)>=.5){
    const aimed=C.bend(body,Math.atan2(v[2],Math.hypot(v[0],v[1])),axis);
    result=factor>=1?aimed:C.mix(body,aimed,factor);
   }

@@ -20,9 +20,17 @@ function session(name) {
     const state = [true,0,'HEALTHY','STAND','amovpercmstpsraswrfldnon',false,false,false,false,false,-1,[],
         'arifle_MX_F','arifle_MX_F','Single',false,false,true,false,false,true,false,false,-1,'TEST_medicalGesture'];
     const chunks = JSON.stringify(state).match(/.{1,128}/g);
+    // The recorder writes the move-state table at start, and the bake reads each
+    // state's file and speed from it. A log without one cannot be converted.
+    const moveStates = [
+        ['amovpercmstpsraswrfldnon','a3\\anims_f\\data\\anim\\sdr\\mov\\erc\\stp\\ras\\rfl\\amovpercmstpsraswrfldnon.rtm',10000000000,true],
+        ['TEST_medicalGesture','a3\\anims_f\\data\\anim\\sdr\\mov\\erc\\stp\\ras\\rfl\\amovpercmstpsraswrfldnon.rtm',10000000000,true]
+    ];
     const rows = [
         ['session',2,chars('VR'),chars(name),8192,[2026,1,2,3,4,5,6],0.5,true],
         ['replaySchema',1,0.1,15000,2],
+        ['moveTable',0,chars('CfgMovesMaleSdr'),moveStates.length],
+        ...moveStates.map(([state,file,speed,looped])=>['moveState',0,chars(state),chars(file),speed,looped]),
         ['entity',0,0,0,1,chars('Test subject'),chars('B_Soldier_F'),true],
         ...chunks.map((chunk,i)=>['rs',0,0,3,1,0,i,chunks.length,chars(chunk)])
     ];

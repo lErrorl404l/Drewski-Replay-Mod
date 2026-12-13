@@ -229,6 +229,7 @@ function suite(tool, cliExtra, scratch, required) {
     selection(tool, scratch);
     truncation(tool, scratch);
     folderTruncation(tool, scratch);
+    emptyMoveTable(tool, scratch);
     record(tool, scratch);
     recordPbo(tool, scratch);
     defaults(tool, scratch);
@@ -663,6 +664,31 @@ function fallback(tool, area) {
     check(text.includes('Output folder: '+path.join(cwd,'replays')), 'the fallback used no folder in the caller folder: '+text.slice(0,300));
     check(fs.existsSync(path.join(cwd,'replays')), 'the fallback wrote no replays folder');
     console.log('PASS: an unwritable input folder falls back to ./replays and says so.');
+}
+
+// A recording made before the recorder wrote the move-state table. The bake
+// cannot name a file or a speed for any state, so the conversion is refused.
+function noMoveTableFixture() {
+    return fixture(false).trim().split('\n')
+        .filter(line => !/"(?:moveTable|moveState)"/.test(line))
+        .join('\n') + '\n';
+}
+function emptyMoveTable(tool, scratch) {
+    const input = path.join(scratch,'no-table.rpt');
+    fs.writeFileSync(input,noMoveTableFixture());
+    const out = path.join(scratch,'no-table');
+    const result = run(tool,['convert',input,'--out',out,'--session','2','--node',whichNode()]);
+    const text = (result.stdout||'')+(result.stderr||'');
+    if (result.status===3 && /Arma 3 game folder not found/.test(text)) {
+        console.log('SKIP: no Arma 3 install was found, so the empty-table refusal did not run.');
+        return;
+    }
+    check(result.status===4, 'a capture with no move table exited '+result.status+': '+text.slice(-400));
+    check(text.includes('This capture carries no move table, so its replay would have no animation.'),
+        'the refusal never named the missing table: '+text.slice(-400));
+    const written = fs.existsSync(out) ? fs.readdirSync(out).filter(name=>name.endsWith('.pbo')).length : 0;
+    check(written===0, 'a capture with no move table wrote '+written+' replay PBOs');
+    console.log('PASS: a capture with no move table is refused with exit 4 and writes no replay PBO.');
 }
 
 // The same recorder rows, stopped without an end row: a heartbeat, then the
