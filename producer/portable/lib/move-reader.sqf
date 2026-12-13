@@ -16,16 +16,16 @@ DRM366_fnc_readMoves={
         if (_tables isEqualType []) then {
             {
                 if (_x isEqualType []) then {
-                    private _name=toLower (_x param [0,""]);
+                    private _name=_x param [0,""];
                     private _rows=_x param [2,[]];
-                    if (_name!="" && {_rows isEqualType []}) then {
+                    if ((_name isEqualType "") && {_name!=""} && {_rows isEqualType []}) then {
                         private _states=createHashMap;
                         {
-                            if ((_x isEqualType []) && {count _x>0}) then {
+                            if ((_x isEqualType []) && {count _x>0} && {(_x select 0) isEqualType ""}) then {
                                 _states set [toLower (_x select 0),_x];
                             };
                         } forEach _rows;
-                        _defs set [_name,_states];
+                        _defs set [toLower _name,_states];
                     };
                 };
             } forEach _tables;

@@ -9,9 +9,8 @@ for one. Limits below.
 
 Command (repeatable, gate list):
   pwsh -File validation/Test-MoveReader.ps1
-  pwsh -File validation/Test-MoveReader.ps1 -ModFolders '@t14rhs'
-The second run needs @rhsusf reachable from the server folder. It was a
-temporary symlink to /ext/a3sql-docker/server/@rhsusf, removed after the run.
+  pwsh -File validation/Test-MoveReader.ps1 -ModFolders '@rhsusf'
+The second run loads @rhsusf, which the server folder already carries.
 
 Run 1 - no mods:
   DREWSKI_CLIP|state=AmovPercMstpSnonWnonDnon|source=default|found=config|duration=1000|sentinel=true

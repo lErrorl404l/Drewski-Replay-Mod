@@ -195,6 +195,10 @@ persistent = 1;
         if ([Math]::Abs([double]$Matches[1] - 0.1) -gt 0.0167) { throw "The $($pair[1]) 3 s phase must be 0.1 within one frame interval: $line" }
     }
     $rhsFound = if ($ModFolders.Count) { 'config' } else { 'recorded' }
+    # Check the mod actually loaded before blaming a missing resolver line on the code.
+    if ($ModFolders.Count -and !($cfg -match 'CFG\|state=RHS_HMMWV_Driver\|speed=(1e\+10|10000000000)')) {
+        throw "The mod did not declare the recorded state's own speed: $cfg"
+    }
     $expected = @(
         'state=AmovPercMstpSnonWnonDnon\|source=default\|found=config\|duration=1000\|sentinel=true',
         "state=RHS_HMMWV_Driver\|source=default\|found=$rhsFound\|duration=1000\|sentinel=true",
@@ -205,9 +209,6 @@ persistent = 1;
     )
     foreach ($want in $expected) {
         if (!($clips -match $want)) { throw "No resolver line for $want" }
-    }
-    if ($ModFolders.Count -and !($cfg -match 'CFG\|state=RHS_HMMWV_Driver\|speed=(1e\+10|10000000000)')) {
-        throw "The mod did not declare the recorded state's own speed: $cfg"
     }
     $twoLine = $two | Where-Object { $_ -match 'state=AmovPknlMrunSlowWrflDf' }
     if (!$twoLine) { throw 'No two-source line for AmovPknlMrunSlowWrflDf' }
