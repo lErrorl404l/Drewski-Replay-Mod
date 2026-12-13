@@ -139,6 +139,14 @@ BRP_fnc_keyUp = {params ["_display","_key"]; BRP_keys deleteAt _key; false};
 BRP_fnc_cameraFrame = {
     params ["_dt"];
     if (DRC_mode!="walk" && {!isNull DRC_boots}) then {call DRC_fnc_releaseBoots};
+    // A probe states a pace in metres per second so the shoulder camera can be
+    // measured without a mouse. A normal replay never sets BRP_walkProbe, and
+    // the probe gate refuses to state its own name.
+    private _probe=missionNamespace getVariable ["BRP_walkProbe",0];
+    if (_probe isEqualType 0 && {_probe>0}) exitWith {
+        if (DRC_mode!="walk") then {["walk"] call DRC_fnc_mode;};
+        [_dt] call DRC_fnc_walkFrame;
+    };
     if (DRC_mode=="walk") exitWith {[_dt] call DRC_fnc_walkFrame};
     if (DRC_mode=="helmet") exitWith {[_dt] call DRC_fnc_helmetFrame};
     if (DRC_mode in ["gun","vehicle"]) exitWith {[_dt] call DRC_fnc_mountFrame};

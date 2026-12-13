@@ -130,6 +130,8 @@ DRC_fnc_transform={
 DRC_fnc_key={params ["_key"]; [0,1] select (BRP_keys getOrDefault [_key,false])};
 DRC_fnc_input={
     if (BRP_cursor) exitWith {[0,0,0]};
+    private _probe=missionNamespace getVariable ["BRP_walkProbe",0];
+    if (_probe isEqualType 0 && {_probe>0}) exitWith {[0,1,0]};
     private _v=[([32] call DRC_fnc_key)-([30] call DRC_fnc_key),([17] call DRC_fnc_key)-([31] call DRC_fnc_key),([16] call DRC_fnc_key)-([44] call DRC_fnc_key)];
     _v
 };
@@ -207,7 +209,8 @@ DRC_fnc_walkFrame={
     private _input=call DRC_fnc_input;
     DRC_height=(DRC_height+(_input select 2)*_dt*0.85) max 0.85 min 1.80;
     private _move=(_r vectorMultiply (_input select 0)) vectorAdd (_f vectorMultiply (_input select 1));
-    private _speed=(DRC_walkSpeed*(1+2.8*([42] call DRC_fnc_key))) min (BRP_gaitBands select 4);
+    private _probe=missionNamespace getVariable ["BRP_walkProbe",0];
+    private _speed=if (_probe isEqualType 0 && {_probe>0}) then {_probe} else {(DRC_walkSpeed*(1+2.8*([42] call DRC_fnc_key))) min (BRP_gaitBands select 4)};
     private _want=(vectorNormalized _move) vectorMultiply _speed;
     DRC_walkVelocity=DRC_walkVelocity vectorAdd ((_want vectorDiff DRC_walkVelocity) vectorMultiply (1-exp (-_dt/BRP_acceleration)));
     private _travel=DRC_walkVelocity vectorMultiply _dt;
