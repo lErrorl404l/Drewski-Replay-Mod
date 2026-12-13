@@ -14,7 +14,7 @@ const {
     parseLines, parseText, judge, maxGap, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, portOf,
     serverConfig, serverBasicConfig, fidDifference, pairRow, clockOf, driftOf, driftJudgement,
-    fidTargets, targetDifference,
+    fidTargets, targetDifference, fidelitySummary,
     headlessSlots, headlessArgv, following, sessionsRows,
     LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE, DISCONNECT_LINE, CONTROL_HANDLER,    runtimePlan, checkoutRevision,
     FRAME_CEILING_MS, CLOCK_SHARE, LOAD_ALLOWANCE, RUN_SLACK, DEFAULT_TIMEOUT
@@ -1071,6 +1071,25 @@ function maxGapOf(record) {
     const nothing = [];
     for (let at = 1; at <= 20; at += 1) nothing.push(quiet(at, false));
     equal(nothing.filter(line => line !== null).length, 0, 'no replacement reports nothing');
+}
+
+// 23. The fidelity row weighs the report in the recording's own frame: the
+// runtime states each position offset from the replay origin, so a sample that
+// played where the recording put it scores zero, not the origin's 21 km.
+{
+    const input = path.join(folder, 'fidelity.Altis.pbo');
+    const packet = ['D362', [], 0,
+        [['m', 1000, 1, [15361, 11456, 19]]], 0, 0,
+        [[0, ['e', 0, 1, 'B_Soldier_F', 'A']]], [], []];
+    savePbo(input, [
+        member('replay\\manifest.sqf', Buffer.from('[1,"Altis","Probe",2000,15000,42,[],[15360,11455,8],[]]')),
+        member('replay\\chunks\\1.sqf', Buffer.from(JSON.stringify(packet)))
+    ]);
+    const report = '19:00:00 "FID|1000|1|100,100,1100|S|amovpercMstpSnonWno|A|0,0|S|amovpercMstpSnonWno|A"';
+    const summary = fidelitySummary(input, report);
+    equal(summary.compared, 1, 'one sample was weighed against the recording');
+    equal(summary.position.p95, 0, 'a position stated from the origin lands on the recorded sample');
+    ok(summary.position.p95 < 0.2, 'the known offset position scores within the stated tolerance');
 }
 
 fs.rmSync(folder, { recursive: true, force: true });

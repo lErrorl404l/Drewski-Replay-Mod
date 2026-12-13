@@ -1676,6 +1676,16 @@ function pairRow(difference, count) {
     };
 }
 
+// The fidelity rows weigh the report against the replay that was played, in the
+// recording's own frame. The runtime states each position offset from the replay
+// origin, so the origin is added before the comparison: scored from absolute
+// zero, a sample on Altis is 21 km out and the row reports the world origin.
+function fidelitySummary(input, reportText) {
+    const fidelity = require('./fidelity-diff.cjs');
+    const recording = fidelity.readRecording(input);
+    return fidelity.compare(recording, fidelity.parseFidLines(reportText, recording.origin));
+}
+
 // Two servers at once on one replay, then an exact comparison of the samples
 // they state. Each run is the same command a single server run makes, so the
 // rows and the exit codes are the ones a reader already knows.
@@ -2620,8 +2630,7 @@ function main(argv) {    let options;
             // run played, and its rows join the verdict, so a mismatch fails the
             // run rather than being a number a person has to interpret.
             const fidelity = require('./fidelity-diff.cjs');
-            const summary = fidelity.compare(fidelity.readRecording(input),
-                fidelity.parseFidLines(fs.readFileSync(report, 'utf8')));
+            const summary = fidelitySummary(input, fs.readFileSync(report, 'utf8'));
             lines = fidelity.text(summary);
             for (const row of fidelity.verdictRows(summary)) result.rows.push(row);
             result.pass = result.rows.every(row => row.ok);
@@ -2676,7 +2685,7 @@ module.exports = {
     parseLines, parseText, parseReport, judge, bodyOf, clockOf, maxGap, gapSplit, fallbackClasses,
     boundFor, probeCopy, probeInit, parseArguments, settingOf, seekOf, millisecondsOf,
     portOf, serverConfig, serverBasicConfig, freePort, nextFreePort, fidDifference, pairRow,
-    fidTargets, targetDifference, PAIR_FLOOR,
+    fidTargets, targetDifference, PAIR_FLOOR, fidelitySummary,
     headlessSlots, headlessArgv, following, sessionsRows, DISCONNECT_LINE, CONTROL_HANDLER,
     LEFT_LINE, MISSION_END_LINE, READY_LINE, STEP_LINE,    driftOf, driftReadings, driftJudgement, DRIFT_FLOOR, DRIFT_HOLD, DRIFT_WINDOW,
     wedgeFacts,
