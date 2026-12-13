@@ -139,6 +139,18 @@ jobs:
         run: node producer/tests/hud-label.cjs
       - name: Mission addOns shapes
         run: node producer/tests/portable-mission.cjs
+  audit-citations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The check walks history, so a shallow clone cannot answer it.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit citations
+        run: node scripts/tests/audit-citations.cjs
   packer:
     runs-on: ${{ matrix.os }}
     strategy:
