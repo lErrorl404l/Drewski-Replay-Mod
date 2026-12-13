@@ -15,6 +15,9 @@ a3ref lint_sqf producer/portable/lib/move-reader.sqf
 Checked 32 lines: 0 errors, 0 warnings, 0 notes. No problems found.
 ```
 
+The file is 32 lines (`wc -l producer/portable/lib/move-reader.sqf` prints 32),
+so the linter count and the file agree.
+
 The same lint on the recorder walk, `BAR_fnc_walkMoveTable` in
 `recorder/payload/bellum/replay-capture.sqf`:
 

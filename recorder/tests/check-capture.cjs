@@ -96,6 +96,7 @@ if (rhsEntities.length) {
 let movePageTag = null;
 let movePageRows = 0;
 let movePageActors = 0;
+let movePageCount = 0;
 if (!replayPbo) {
     console.log('Move page check skipped: no exported replay PBO was given.');
 } else {
@@ -108,33 +109,45 @@ if (!replayPbo) {
         const found = entries.filter(entry => /^replay\\/i.test(entry.name)).map(entry => entry.name).slice(0, 20);
         throw new Error('No replay\\moves\\<n>.sqf page in ' + replayPbo + '. Members found: ' + (found.join(', ') || 'none'));
     }
-    const pageEntry = pages[0];
-    const bytes = unpack(pageEntry);
-    let page;
-    if (!/\.sqfc$/i.test(pageEntry.name) && bytes.toString('utf8', 0, 11) !== '/*DR366*/[]') {
-        page = JSON.parse(expandPage(bytes).toString('utf8'));
-    } else {
-        const compiled = entries.find(entry => entry.name.toLowerCase() === pageEntry.name.replace(/\.sqf$/i, '.sqfc').toLowerCase());
-        if (!compiled) throw new Error('The page ' + pageEntry.name + ' is a placeholder and no compiled page sits beside it');
-        page = JSON.parse(decodeNativePage(unpack(compiled)).toString('utf8'));
+    // Every moves page in the PBO must carry the table. A multi-group replay
+    // writes one page per group, and one silent page plays the wrong clip.
+    let pagesChecked = 0;
+    for (const pageEntry of pages) {
+        const bytes = unpack(pageEntry);
+        // A packed page writes a marker member under the .sqf name and the
+        // decoded page beside it under .sqfc. Check the page once, not twice.
+        if (/\.sqf$/i.test(pageEntry.name) && bytes.toString('utf8', 0, 11) === '/*DR366*/[]') continue;
+        let page;
+        if (!/\.sqfc$/i.test(pageEntry.name) && bytes.toString('utf8', 0, 11) !== '/*DR366*/[]') {
+            page = JSON.parse(expandPage(bytes).toString('utf8'));
+        } else {
+            const compiled = entries.find(entry => entry.name.toLowerCase() === pageEntry.name.replace(/\.sqf$/i, '.sqfc').toLowerCase());
+            if (!compiled) throw new Error('The page ' + pageEntry.name + ' is a placeholder and no compiled page sits beside it');
+            page = JSON.parse(decodeNativePage(unpack(compiled)).toString('utf8'));
+        }
+        if (page[0] !== 'M367') {
+            throw new Error('The move page ' + pageEntry.name + ' carries ' + page[0] + ' and no recorded move-state table');
+        }
+        const table = page[1];
+        if (!Array.isArray(table) || !Array.isArray(table[0])) {
+            throw new Error('The M367 page ' + pageEntry.name + ' lists no move table');
+        }
+        if (table[0][0] !== moveTableName) {
+            throw new Error('The move page ' + pageEntry.name + ' names table ' + table[0][0] + ' but the capture recorded ' + moveTableName);
+        }
+        // The bake filters the page table to the states this group played.
+        const rows = Array.isArray(table[0][2]) ? table[0][2].length : 0;
+        if (rows < 1) {
+            throw new Error('The move page ' + pageEntry.name + ' carries the table ' + moveTableName + ' with no state row');
+        }
+        if (!pagesChecked) {
+            movePageTag = page[0];
+            movePageRows = rows;
+            movePageActors = Array.isArray(page[4]) ? page[4].length : 0;
+        }
+        pagesChecked++;
     }
-    if (page[0] !== 'M367') {
-        throw new Error('The move page ' + pageEntry.name + ' carries ' + page[0] + ' and no recorded move-state table');
-    }
-    const table = page[1];
-    if (!Array.isArray(table) || !Array.isArray(table[0])) {
-        throw new Error('The M367 page ' + pageEntry.name + ' lists no move table');
-    }
-    if (table[0][0] !== moveTableName) {
-        throw new Error('The move page names table ' + table[0][0] + ' but the capture recorded ' + moveTableName);
-    }
-    // The bake filters the page table to the states this group played.
-    movePageTag = page[0];
-    movePageRows = Array.isArray(table[0][2]) ? table[0][2].length : 0;
-    if (movePageRows < 1) {
-        throw new Error('The move page ' + pageEntry.name + ' carries the table ' + moveTableName + ' with no state row');
-    }
-    movePageActors = Array.isArray(page[4]) ? page[4].length : 0;
+    movePageCount = pagesChecked;
 }
 const longNames = Array.from(log.matchAll(/DRQA_LONG\|(\d+)\|([^|]+)\|([^"\r\n]+)/g));
 for (const [, id, intendedClass, intendedName] of longNames) {
@@ -165,5 +178,5 @@ console.log(JSON.stringify({
     build: game + '.' + build, ace: ace === 'true',
     backpack: radio?.[1], observedGesture: gesture?.[2], longIdentifiers: longNames.map(row => row[2].length),
     moveTableName, moveStateRows: moveStates.length, modMoveStates: modStates.length,
-    modMoveSample: modStates.slice(0, 3), movePageTag, movePageRows, movePageActors
+    modMoveSample: modStates.slice(0, 3), movePageTag, movePageRows, movePageActors, movePageCount
 }));
