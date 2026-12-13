@@ -230,7 +230,7 @@ command is documented there.
 | `lamp-patrol.sqf:51-59` (1,4,6) | The beacon housing is a CUP model with fixed bounds and a lens 72 % up it. | `createSimpleObject` and `selectionNames "light_lod1"` are the engine interfaces. | Defer: the model and its bounds are one asset's geometry. |
 | `lamp-patrol.sqf:103-112` (6,7) | A 1.2 s dual-beacon cycle of two 0.11 s pulses, intensity 1800, a 25 ms tick. | Presentation timing. | Keep. |
 | `lamp-alessio.sqf:3, 41, 69, 90, 141` (1,7) | The `C2_Alessio_Compat` patch gates the file; headlights are `LightCarHeadL01` and the rest; police is a `gyropharef` user action. | The gate is `isClass (configFile >> "CfgPatches" >> …)`, so the adapter does nothing when the addon is absent. The reflector names are that addon's children, reached through `configOf >> "Reflectors"`. | Keep: optional and capability gated, which is the required shape. |
-| `sling.sqf:4, 30` (5,6) | Eight ropes; the rope mounts at model `[0,0,-1]`. | `ropeCreate` is the engine call. The local index does not describe a sling attachment property, so no source is verified. | Defer. |
+| `sling.sqf:4, 30` (5,6) | Eight ropes; the rope mounts at model `[0,0,-1]`. | `CfgVehicles >> Helicopter >> slingLoadMemoryPoint` (measured `slingLoad0`) and `CfgVehicles >> <cargo> >> slingLoadCargoMemoryPoints` (four names on `B_MRAP_01_F`) both feed `ropeCreate`, which takes a memory point name. | **Implemented**: the runtime reads both properties and keeps `[0,0,-1]` and `[0,0,0]` when a name does not resolve. |
 
 ## `bootstrap.sqf`, `view-range.sqf`, `headless.sqf`, `init.sqf`, `initServer.sqf`
 
@@ -289,12 +289,12 @@ implemented where the property or command is documented there.
 | `missiles.sqf:38` simulation list | Same as above. | Implemented in this pass: no lifetime site exists here, so the list keeps routing to `native-explosions.sqf`. |
 | `launcher-smoke.sqf:19` back-blast cloudlets | `CfgWeapons >> <launcher> >> GunParticles >> effect1 >> effectName` names the effect set, `RocketBackEffectsRPGNT` on `launch_RPG32_F` and `RocketBackEffectsNLAWNT` on `launch_NLAW_F`. | Still deferred, adopted by todo 11: one engine-side mapping step remains between the effect set and the cloudlet class. |
 | `lamp-patrol.sqf:51-59` housing bounds | The code already calls `boundingBoxReal` on the housing and only uses the literals when a simple object returns empty or implausible bounds. | No change: already engine-first, with a documented guard. Row corrected. |
-| `sling.sqf:30` rope mount | No page mentions a sling attachment property; no `ropeCreate` alternative names one. | Still deferred: no source. |
+| `sling.sqf:30` rope mount | `ropeCreate` documents a memory point name as `fromPoint` and `toPoint`. The engine dump measured `slingLoadMemoryPoint = "slingLoad0"` on `B_Heli_Light_01_F` and `slingLoadCargoMemoryPoints = ["SlingLoadCargo1", ...]` on `B_MRAP_01_F`. | **Implemented** in this pass: the runtime reads both properties, checks each name through `selectionPosition`, and falls back to `[0,0,-1]` and `[0,0,0]` for a class without the property or a name that does not resolve. |
 | `lighting.sqf:28-33` calendar | `dateToNumber`, `numberToDate` and the `setDate` leap-year note are all documented. | **Implemented** in this pass. |
 | `lamp-patrol.sqf:2-8, 30-38` hull table | `boundingBoxReal` is documented and already used for unknown hulls. | **Implemented** in this pass. |
 
-Of the eighteen, four are implemented, two were already engine-first and were
-wrongly recorded as deferred, nine have no verified source, and three have a
+Of the eighteen, five are implemented, two were already engine-first and were
+wrongly recorded as deferred, nine have no verified source, and two have a
 verified source that a later todo adopts. A guess in any of those nine would
 change what the viewer shows with nothing to confirm the property name.
 
