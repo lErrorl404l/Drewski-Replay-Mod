@@ -1,0 +1,826 @@
+{
+  "pelvis": {
+    "atOrigin": false,
+    "at": [
+      0.00186433,
+      -0.00204678,
+      0.969439
+    ]
+  },
+  "spine": {
+    "atOrigin": false,
+    "at": [
+      -0.140355,
+      0.00856171,
+      0.988058
+    ]
+  },
+  "spine1": {
+    "atOrigin": false,
+    "at": [
+      0.0576039,
+      0.10252,
+      1.00411
+    ]
+  },
+  "spine2": {
+    "atOrigin": false,
+    "at": [
+      -0.0244479,
+      0.164946,
+      1.16525
+    ]
+  },
+  "spine3": {
+    "atOrigin": false,
+    "at": [
+      0.0114893,
+      0.0381349,
+      1.29692
+    ]
+  },
+  "neck": {
+    "atOrigin": false,
+    "at": [
+      0.0475117,
+      0.0915976,
+      1.57531
+    ]
+  },
+  "neck1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "head": {
+    "atOrigin": false,
+    "at": [
+      0.113248,
+      0.182877,
+      1.51533
+    ]
+  },
+  "face_hub": {
+    "atOrigin": false,
+    "at": [
+      -0.000921741,
+      0.074323,
+      0.658945
+    ]
+  },
+  "face_jawbone": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_jowl": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_chopright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_chopleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_liplowermiddle": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_liplowerleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_liplowerright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_chin": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_tongue": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cornerright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cheeksideright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cornerleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cheeksideleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cheekfrontright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cheekfrontleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cheekupperright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_cheekupperleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_lipuppermiddle": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_lipupperright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_lipupperleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_nostrilright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_nostrilleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_forehead": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_browfrontright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_browfrontleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_browmiddle": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_browsideright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_browsideleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_eyelids": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_eyelidupperright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_eyelidupperleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_eyelidlowerright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "face_eyelidlowerleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "eyeleft": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "eyeright": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "leftshoulder": {
+    "atOrigin": false,
+    "at": [
+      -0.14563,
+      0.156767,
+      1.44378
+    ]
+  },
+  "leftarm": {
+    "atOrigin": false,
+    "at": [
+      -0.205391,
+      0.152195,
+      1.45048
+    ]
+  },
+  "leftarmroll": {
+    "atOrigin": false,
+    "at": [
+      -0.213595,
+      0.185498,
+      1.33634
+    ]
+  },
+  "leftforearm": {
+    "atOrigin": false,
+    "at": [
+      -0.181208,
+      0.201775,
+      1.16444
+    ]
+  },
+  "leftforearmroll": {
+    "atOrigin": false,
+    "at": [
+      -0.00486873,
+      0.408059,
+      1.12762
+    ]
+  },
+  "lefthand": {
+    "atOrigin": false,
+    "at": [
+      0.0491773,
+      0.517074,
+      1.09764
+    ]
+  },
+  "lefthandring": {
+    "atOrigin": false,
+    "at": [
+      0.0423089,
+      0.46704,
+      1.09149
+    ]
+  },
+  "lefthandring1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandring2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandring3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandpinky1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandpinky2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandpinky3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandmiddle1": {
+    "atOrigin": false,
+    "at": [
+      -0.0220432,
+      0.481468,
+      1.05567
+    ]
+  },
+  "lefthandmiddle2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandmiddle3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandindex1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandindex2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandindex3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandthumb1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandthumb2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lefthandthumb3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "rightshoulder": {
+    "atOrigin": false,
+    "at": [
+      0.216013,
+      -0.0121678,
+      1.43273
+    ]
+  },
+  "rightarm": {
+    "atOrigin": false,
+    "at": [
+      0.24505,
+      -0.0629038,
+      1.44116
+    ]
+  },
+  "rightarmroll": {
+    "atOrigin": false,
+    "at": [
+      0.29564,
+      -0.0435641,
+      1.33538
+    ]
+  },
+  "rightforearm": {
+    "atOrigin": false,
+    "at": [
+      0.320848,
+      0.0069611,
+      1.19914
+    ]
+  },
+  "rightforearmroll": {
+    "atOrigin": false,
+    "at": [
+      0.203713,
+      0.223806,
+      1.31226
+    ]
+  },
+  "righthand": {
+    "atOrigin": false,
+    "at": [
+      0.12338,
+      0.369682,
+      1.2201
+    ]
+  },
+  "righthandring": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandring1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandring2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandring3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandpinky1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandpinky2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandpinky3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandmiddle1": {
+    "atOrigin": false,
+    "at": [
+      0.131451,
+      0.348583,
+      1.26818
+    ]
+  },
+  "righthandmiddle2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandmiddle3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandindex1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandindex2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandindex3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandthumb1": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandthumb2": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "righthandthumb3": {
+    "atOrigin": true,
+    "at": [
+      0,
+      0,
+      0
+    ]
+  },
+  "weapon": {
+    "atOrigin": false,
+    "at": [
+      -0.257072,
+      -0.0836774,
+      1.6525
+    ]
+  },
+  "launcher": {
+    "atOrigin": false,
+    "at": [
+      -0.21019,
+      -0.0218122,
+      1.34372
+    ]
+  },
+  "camera": {
+    "atOrigin": false,
+    "at": [
+      0.00452255,
+      0.00658878,
+      1.83139
+    ]
+  },
+  "leftupleg": {
+    "atOrigin": false,
+    "at": [
+      -0.0875906,
+      0.0771869,
+      0.911632
+    ]
+  },
+  "leftuplegroll": {
+    "atOrigin": false,
+    "at": [
+      -0.0179382,
+      0.117397,
+      0.662903
+    ]
+  },
+  "leftleg": {
+    "atOrigin": false,
+    "at": [
+      -0.0814548,
+      0.308428,
+      0.523724
+    ]
+  },
+  "leftlegroll": {
+    "atOrigin": false,
+    "at": [
+      -0.0917321,
+      0.214611,
+      0.28569
+    ]
+  },
+  "leftfoot": {
+    "atOrigin": false,
+    "at": [
+      -0.101128,
+      0.39748,
+      -0.0020529
+    ]
+  },
+  "lefttoebase": {
+    "atOrigin": false,
+    "at": [
+      -0.0777728,
+      0.361031,
+      0.0661951
+    ]
+  },
+  "rightupleg": {
+    "atOrigin": false,
+    "at": [
+      0.0999612,
+      -0.0636621,
+      0.904332
+    ]
+  },
+  "rightuplegroll": {
+    "atOrigin": false,
+    "at": [
+      0.0615982,
+      -0.039409,
+      0.646455
+    ]
+  },
+  "rightleg": {
+    "atOrigin": false,
+    "at": [
+      0.236737,
+      -0.0244774,
+      0.469514
+    ]
+  },
+  "rightlegroll": {
+    "atOrigin": false,
+    "at": [
+      0.195145,
+      -0.173353,
+      0.288499
+    ]
+  },
+  "rightfoot": {
+    "atOrigin": false,
+    "at": [
+      0.227767,
+      -0.124163,
+      -0.00154155
+    ]
+  },
+  "righttoebase": {
+    "atOrigin": false,
+    "at": [
+      0.278456,
+      -0.0495873,
+      0.0339713
+    ]
+  }
+}

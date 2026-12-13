@@ -2,7 +2,8 @@
 const fs = require('node:fs'), path = require('node:path');
 const {member, savePbo, names} = require('../../producer/portable/lib/pbo-runtime.cjs');
 // The masks are derived from the skeleton the engine reports, so a mod soldier
-// gets the bones it actually has. See masks.cjs for the three rules.
+// gets the bones it actually has, and from the selection positions, so a bone
+// the engine cannot address is not named. See masks.cjs for the rules.
 const {masks} = require('./masks.cjs');
 
 const {limits,mounts,xml,key,storage,className,keyName} = require('../../producer/portable/lib/registry.cjs');

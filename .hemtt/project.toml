@@ -5,7 +5,7 @@ author = "Drewski Replay Mod"
 [version]
 major = 3
 minor = 7
-patch = 3
+patch = 4
 # The release script builds from an export with no .git, so the version must not
 # depend on the commit. The PBO bytes then depend on content only.
 git_hash = 0
