@@ -32,6 +32,7 @@ public sealed partial class MissionExporter {
     readonly List<string> warnings=new List<string>();
     readonly List<object> buildingRows=new List<object>();
     readonly List<object> missionObjects=new List<object>();
+    readonly SortedDictionary<int,MoveTable> moveTables=new SortedDictionary<int,MoveTable>();
     readonly HashSet<string> classes=new HashSet<string>();
     string temp,spool,states,world,mission;
     string positionReference="ASL";
@@ -43,6 +44,7 @@ public sealed partial class MissionExporter {
     bool header;
     sealed class Assembly {public int Time,Id,Kind,Total,Size;public bool RoundedTime;public readonly Dictionary<int,int[]> Parts=new Dictionary<int,int[]>();}
     sealed class Event {public long Order;public object[] Row;}
+    sealed class MoveTable {public string Name;public int States;public readonly List<object> Rows=new List<object>();}
     sealed class Actor {
         public object[] Definition,Motion;
         public int[] Refs=new[]{-1,-1,-1,-1,-1};
@@ -280,6 +282,23 @@ public sealed partial class MissionExporter {
                 for(int v=4;v<=6;v++){var vec=Arr(r[v]);if(vec.Length!=3)throw new FormatException("Invalid object vector");foreach(var n in vec)Num(n);}
                 if(Num(r[7])<=0)throw new FormatException("Invalid object scale");
                 missionObjects.Add(r.Skip(1).ToArray());break;
+            case "moveTable":
+                // The engine's own move-state table, one row per moves config.
+                if(r.Length!=4)throw new FormatException("Invalid move table");
+                int table=Int(r[1]);
+                if(table<0||table>4096)throw new FormatException("Invalid move table index");
+                int declared=Int(r[3]);
+                if(declared<0||declared>65536)throw new FormatException("Invalid move state count");
+                if(moveTables.ContainsKey(table))throw new FormatException("Duplicate move table");
+                moveTables.Add(table,new MoveTable{Name=Str(r[2]),States=declared});break;
+            case "moveState":
+                if(r.Length!=6)throw new FormatException("Invalid move state");
+                MoveTable owner;
+                if(!moveTables.TryGetValue(Int(r[1]),out owner))throw new FormatException("Move state without a move table");
+                if(!(r[5] is bool))throw new FormatException("Invalid move state loop flag");
+                // Speed is a duration in seconds. Keep the engine number as a
+                // float: some states declare values no integer range holds.
+                owner.Rows.Add(new object[]{Str(r[2]),Str(r[3]),Num(r[4]),r[5]});break;
             case "entity":
                 if(r.Length!=8)throw new FormatException("Invalid entity");int id=Id(r[2]);
                 var def=new object[]{"e",Time(r[1]),id,Str(r[6]),Str(r[5]),Int(r[3]),Int(r[4]),r[7]};
@@ -377,6 +396,7 @@ public sealed partial class MissionExporter {
             foreach(var writer in writers.Values)writer.Dispose();writers.Clear();FlushPage();
             Data(Path.Combine(temp,"replay","state-layouts.sqf"),channelLayouts.ToArray());
             Data(Path.Combine(temp,"replay","mission-objects.sqf"),missionObjects.ToArray());
+            Data(Path.Combine(temp,"replay","move-states.sqf"),moveTables.Values.Select(t=>(object)new object[]{t.Name,t.States,t.Rows.ToArray()}).ToArray());
             Data(Path.Combine(temp,"replay","building-states.sqf"),buildingRows.ToArray());
             incomplete+=fragments.Count;fragments.Clear();
             if(recoveredFragmentTimes>0)warnings.Add("Recovered legacy rounded state-fragment timestamps: "+recoveredFragmentTimes+". Used exact timestamp from matching revision fragments; payload unchanged.");

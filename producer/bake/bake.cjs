@@ -32,6 +32,8 @@ function filtered(raw,i,wide){
 }
 const {parseData}=require('./lib/sqf-data.cjs');
 const read=(root,f)=>parseData(fs.readFileSync(path.join(root,f),'utf8'));
+// The export names its own move-state table; an older export has no such page.
+const moveStates=root=>{const f=path.join(root,'move-states.sqf');return fs.existsSync(f)?read(root,'move-states.sqf'):[];};
 function bake(root,work,g){
  const idx=0;
  const out=path.join(work,'animation',String(g));
@@ -88,7 +90,12 @@ function bake(root,work,g){
    }
    if(gest.length)pages.push([id,[moves,gest]]);if(adjust.length)laws.push([id,adjust]);
  }
- fs.writeFileSync(path.join(out,'page.sqf'),JSON.stringify(pages));
+ // A leading MT1 element carries the engine move-state table this group recorded,
+ // filtered to the states this group played. An older export has no table and its
+ // page keeps the previous shape exactly.
+ const played=new Set([...recorded].map(s=>s.toLowerCase()));
+ const tables=moveStates(root).map(([name,count,rows])=>[name,count,rows.filter(r=>played.has(String(r[0]).toLowerCase()))]);
+ fs.writeFileSync(path.join(out,'page.sqf'),JSON.stringify(tables.length?[['MT1',tables]].concat(pages):pages));
  fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({defs,laws,used:[...used],recorded:[...recorded],gestures:[...gestures],poses}));return poses;
 }
 module.exports={bake};

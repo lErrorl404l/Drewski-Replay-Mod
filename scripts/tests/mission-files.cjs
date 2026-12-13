@@ -10,8 +10,9 @@ const assert = require('node:assert/strict');
 const {main, pack} = require('../mission-files.cjs');
 const {openPbo} = require('../../producer/portable/lib/pbo-runtime.cjs');
 
-// Golden values re-recorded for the writer's line fill and its motion and state size hints.
-const GOLDEN_SHA256 = '8182ebb296b69c1fcbe5543f223156815bc400724ac477f1ac822cb396d477c4';
+// Golden values re-recorded when the recorder payload or the writer changes.
+// This revision records the move-state table, so the packed PBO moves.
+const GOLDEN_SHA256 = '77f5c27ac93e5b1fa12b8b2cbd1e44de6771eaacec285523d9e2fb29400cfb9d';
 const GOLDEN_MEMBERS = [
     'bellum\\audit-grenades.sqf',
     'bellum\\config.sqf',

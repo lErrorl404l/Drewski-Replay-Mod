@@ -52,7 +52,9 @@ function rewrite(source,banks,id,world) {
   const binding=bindAssets(banks.items),scheduled=new Set(),expectedPages=new Map(),added=[];
   const required=new Set(['mission.sqm','init.sqf','replay\\pitch.sqf','replay\\actors.sqf','replay\\layer116.sqf']);
   function transform(name,rows){
-    for(const [, [moves,gestures]] of rows){
+    // An M367 page leads with the recorded move-state table. The schedule follows it.
+    const schedule=Array.isArray(rows[0])&&rows[0][0]==='MT1'?rows.slice(1):rows;
+    for(const [, [moves,gestures]] of schedule){
       for(const move of moves){
         const native=nativeNames.get(move[6].toLowerCase());
         assert(native!==undefined,'Unrecognized animation '+move[6]);
@@ -68,7 +70,9 @@ function rewrite(source,banks,id,world) {
         scheduled.add(original);gesture[2]=className(slot);
       }
     }
-    const raw=JSON.stringify(rows);expectedPages.set(name,sha(raw));return rows;
+    // The digest covers the schedule alone, so a decoded M367 page compares equal.
+    const raw=JSON.stringify(schedule);
+    expectedPages.set(name,sha(raw));return rows;
   }
   const entries=source.map(e=>{
     const name=e.name.toLowerCase();
@@ -111,7 +115,9 @@ function verifyNative(file,world,model){
   for(const [name,hash] of model.expectedPages){
     const compiled=entries.get(name+'c');
     const raw=compiled?decodeNativePage(unpack(compiled)):expandPage(unpack(entries.get(name)));
-    let rows=JSON.parse(raw);if(rows[0]==='M366')rows=decodeMoves(rows);
+    let rows=JSON.parse(raw);
+    if(rows[0]==='M366'||rows[0]==='M367')rows=decodeMoves(rows);
+    else if(Array.isArray(rows[0])&&rows[0][0]==='MT1')rows=rows.slice(1);
     assert.equal(sha(JSON.stringify(rows)),hash,'Changed timing or schedule '+name);
   }
   const sqm=text(entries.get('mission.sqm'));

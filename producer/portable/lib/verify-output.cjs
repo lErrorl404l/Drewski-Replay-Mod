@@ -23,7 +23,7 @@ function verify(source,dest,sourceEntries){
    if(!name.endsWith('.sqfc'))continue;
    const original=now.get(name.slice(0,-1));assert(original && unpack(original).toString()==='/*DR366*/[]',name);
    const data=decodeNativePage(unpack(e));result.nativeCompiledDataPages++;
-   if(name.startsWith('replay\\moves\\')){const table=JSON.parse(data);assert(Array.isArray(table));if(table[0]==='M366'){const schedule=decodeMoves(table);assert(Array.isArray(schedule));result.compactSchedules++;}}
+   if(name.startsWith('replay\\moves\\')){const table=JSON.parse(data);assert(Array.isArray(table));if(table[0]==='M366'||table[0]==='M367'){const schedule=decodeMoves(table);assert(Array.isArray(schedule));result.compactSchedules++;}}
    if(name.startsWith('replay\\atlas\\')){assert(Array.isArray(JSON.parse(data)));result.atlasPages++;}
  }
  result.sha256=crypto.hash('sha256',fs.readFileSync(dest));return result;
