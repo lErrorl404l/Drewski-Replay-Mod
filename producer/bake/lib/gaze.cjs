@@ -3,7 +3,10 @@ const game=require('./game-data.cjs').animationsFile(process.env.BELLUM_POSE_GAM
 const archive=pbo(game).files,decoded=new WeakMap();
 let warnedAxis=false;
 // A state's file, speed and loop flag come from the recorded move table alone.
-// A state the capture did not name has no row and cannot be baked.
+// The state's speed is a playback rate in cycles per second, so the phase
+// duration is 1/speed. A negative speed is seconds per cycle, so its magnitude
+// is the duration. A state the capture did not name has no row and cannot be
+// baked.
 function clip(table,name){
  let cache=decoded.get(table);
  if(!cache){cache=new Map();decoded.set(table,cache);}

@@ -296,7 +296,9 @@ public sealed partial class MissionExporter {
                 MoveTable owner;
                 if(!moveTables.TryGetValue(Int(r[1]),out owner))throw new FormatException("Move state without a move table");
                 if(!(r[5] is bool))throw new FormatException("Invalid move state loop flag");
-                // Speed is a duration in seconds. Keep the engine number as a
+                // The state's speed is a playback rate in cycles per second, so the
+                // phase duration is 1/speed. A negative speed is seconds per cycle,
+                // so its magnitude is the duration. Keep the engine number as a
                 // float: some states declare values no integer range holds.
                 owner.Rows.Add(new object[]{Str(r[2]),Str(r[3]),Num(r[4]),r[5]});break;
             case "entity":
