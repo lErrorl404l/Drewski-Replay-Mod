@@ -13,55 +13,129 @@ BRP_fnc_compactLighting={
 };
 BRP_fnc_uiHit={
     params ["_d","_mx","_my"]; private _hit=false;
-    {private _c=_d displayCtrl _x; if (!isNull _c && {ctrlShown _c}) then {private _p=ctrlPosition _c; if (_mx>=(_p select 0) && {_mx<=(_p select 0)+(_p select 2)} && {_my>=(_p select 1)} && {_my<=(_p select 1)+(_p select 3)}) exitWith {_hit=true;};};} forEach [100,800,850,900,1000,1050,1100,1200,1300];
+    {private _c=_d displayCtrl _x; if (!isNull _c && {ctrlShown _c}) then {private _p=ctrlPosition _c; if (_mx>=(_p select 0) && {_mx<=(_p select 0)+(_p select 2)} && {_my>=(_p select 1)} && {_my<=(_p select 1)+(_p select 3)}) exitWith {_hit=true;};};} forEach [100,108,109,800,850,900,1000,1050,1100,1200,1300];
     _hit
 };
-// The band, in grid units: the background, then each row's offset from the top
-// of the band and its height. The band is 4.9 units of the safe zone's 25, so
-// it holds its proportion at every interface size and its last row (24.65 of
-// 25) stays inside the safe zone. Buttons share the row that the hint row of
-// the clean view uses; the two never appear together.
+// The HUD is drawn from the rectangles BRP_fnc_hudLayout returns, so a region
+// moves by editing the table in hud.sqf and nothing here carries a size, a
+// font or a position of its own.
+// A row is [control, column, row, columns, rows, font tier] inside its region.
+// The tiers are the same in both variants: a narrow window stacks the panels
+// instead of shrinking the type. Tier 0 is the clock, 1 body, 2 heading,
+// 3 panel, 4 guide.
 BRP_fnc_compactTimeline={
     params ["_d","_interactive"];
+    _d setVariable ["BRP_interactive",_interactive];
     private _g=BRP_gridH; private _gw=BRP_gridW;
-    {
-        _x params ["_id","_cx","_cy","_w","_h","_font"];
+    // getResolution states the screen in pixels first, then the field of view
+    // ratio. The pixel pair is the window's shape: a profile with a 4:3 field of
+    // view reports 1.3333 there on a 16:9 screen, so that number cannot place
+    // the panels.
+    private _resolution=getResolution;
+    private _aspect=(_resolution select 0)/((_resolution select 1) max 1);
+    private _layout=[safeZoneW,safeZoneH,_aspect] call BRP_fnc_hudLayout;
+    private _stacked=_layout get "stacked";
+    private _font=[BRP_fontTimecode,BRP_fontBody,BRP_fontHeading,BRP_fontPanel,BRP_fontGuide];
+    private _place={
+        params ["_id","_region","_dc","_dr","_cols","_rows","_tier"];
         private _c=_d displayCtrl _id;
         if (!isNull _c) then {
-            _c ctrlSetPosition [safeZoneX+_cx*_gw,safeZoneY+_cy*_g,_w*_gw,_h*_g];
-            _c ctrlSetFontHeight (_font*_g); _c ctrlCommit 0;
+            _c ctrlSetPosition [
+                safeZoneX+((_region select 0)+_dc)*_gw,
+                safeZoneY+((_region select 1)+_dr)*_g,
+                _cols*_gw,_rows*_g
+            ];
+            _c ctrlSetFontHeight ((_font select _tier)*_g);
+            _c ctrlCommit 0;
         };
-    } forEach [
-        [100,1.0,19.75,38.0,4.9,0.46],
-        [101,1.48,19.95,37.0,0.95,0.58],
-        [102,1.48,20.95,37.0,0.85,0.46],
-        [105,1.48,21.85,37.0,0.85,0.46],
-        [104,1.48,22.75,37.0,0.9,0.46],
-        [103,1.48,23.7,37.0,0.95,0.46],
-        [121,14.4,10.5,11.2,2.25,0.55]
-    ];
-    (_d displayCtrl 100) ctrlSetBackgroundColor [0.018,0.027,0.033,0.92];
-    if (_interactive) then {
-        { _x params ["_id","_cx","_w"];
-            private _c=_d displayCtrl _id;
-            if (!isNull _c) then {
-                _c ctrlSetPosition [safeZoneX+_cx*_gw,safeZoneY+22.75*_g,_w*_gw,0.9*_g];
-                _c ctrlSetFontHeight (BRP_fontBody*_g); _c ctrlCommit 0;
-            };
-        } forEach [[117,29.0,9.6],[110,1.5,6.2],[111,8.0,5.0],[112,13.4,1.5],[113,15.3,1.5],[114,17.2,2.4],[115,20.0,3.4],[116,23.8,4.6]];
-        (_d displayCtrl 112) ctrlSetTooltip "Zoom timeline in (also mouse wheel over the timeline)";
-        (_d displayCtrl 113) ctrlSetTooltip "Zoom timeline out";
-        (_d displayCtrl 114) ctrlSetTooltip "Fit the complete replay duration";
-        // The sensitivity row takes the clean view's hint row. The hint is a
-        // clean-view instruction, so it stands down while the dialog is open.
-        private _help=_d displayCtrl 103;
-        if (!isNull _help) then {_help ctrlShow false;};
-        { _x params ["_id","_cx","_w"];
-            private _c=_d displayCtrl _id;
-            if (!isNull _c) then {
-                _c ctrlSetPosition [safeZoneX+_cx*_gw,safeZoneY+23.7*_g,_w*_gw,0.9*_g];
-                _c ctrlSetFontHeight (BRP_fontBody*_g); _c ctrlCommit 0;
-            };
-        } forEach [[118,1.48,15.6],[119,17.6,1.5],[120,19.4,1.5]];
     };
+    private _status=_layout get "status";
+    private _controls=_layout get "controls";
+    private _scrubber=_layout get "scrubber";
+    if (BRP_statusCollapsed) then {_status=_layout get "statusCollapsed";};
+    if (BRP_controlsCollapsed) then {_controls=_layout get "controlsCollapsed";};
+    private _bgStatus=_d displayCtrl 100;
+    if (!isNull _bgStatus) then {
+        _bgStatus ctrlSetPosition [safeZoneX+(_status select 0)*_gw,safeZoneY+(_status select 1)*_g,(_status select 2)*_gw,(_status select 3)*_g];
+        _bgStatus ctrlSetBackgroundColor [0.018,0.027,0.033,0.92]; _bgStatus ctrlCommit 0;
+    };
+    // The controls panel is a dialog panel. In the clean view its text stays and
+    // its chrome does not.
+    private _bgControls=_d displayCtrl 108;
+    if (!isNull _bgControls) then {
+        _bgControls ctrlSetPosition [safeZoneX+(_controls select 0)*_gw,safeZoneY+(_controls select 1)*_g,(_controls select 2)*_gw,(_controls select 3)*_g];
+        _bgControls ctrlSetBackgroundColor [0.018,0.027,0.033,0.92]; _bgControls ctrlCommit 0;
+        _bgControls ctrlShow _interactive;
+    };
+    private _bgScrubber=_d displayCtrl 109;
+    if (!isNull _bgScrubber) then {
+        _bgScrubber ctrlSetPosition [safeZoneX+(_scrubber select 0)*_gw,safeZoneY+(_scrubber select 1)*_g,(_scrubber select 2)*_gw,(_scrubber select 3)*_g];
+        _bgScrubber ctrlSetBackgroundColor [0.018,0.027,0.033,0.92]; _bgScrubber ctrlCommit 0;
+    };
+    // The headings are the collapse switches, so they carry the state.
+    private _statusHead=_d displayCtrl 106;
+    if (!isNull _statusHead) then {
+        _statusHead ctrlSetText (["DREWSKI REPLAY MOD  -","DREWSKI REPLAY MOD  +"] select BRP_statusCollapsed);
+    };
+    private _controlsHead=_d displayCtrl 107;
+    if (!isNull _controlsHead) then {
+        _controlsHead ctrlSetText (["CONTROLS  -","CONTROLS  +"] select BRP_controlsCollapsed);
+        _controlsHead ctrlShow _interactive;
+    };
+    private _statusRows=if (_stacked) then {
+        [[106,0.6,0.2,37.2,1.4,2],[101,0.6,1.7,8.0,1.6,0],
+         [122,8.8,1.7,6.4,1.6,3],[123,15.4,1.7,6.4,1.6,3],[124,22.0,1.7,6.4,1.6,3],[125,28.6,1.7,9.2,1.6,3],
+         [103,0.6,3.6,37.2,3.8,4]]
+    } else {
+        [[106,0.6,0.2,9.8,1.8,2],[101,0.6,2.2,9.8,1.8,0],
+         [122,0.6,4.2,9.8,1.6,3],[123,0.6,6.0,9.8,1.6,3],[124,0.6,7.8,9.8,1.6,3],[125,0.6,9.6,9.8,1.6,3],
+         [103,0.6,11.6,9.8,6.4,4]]
+    };
+    // Transport and camera in one column by side, two by stack, so every row
+    // keeps a touch target at the narrowest window.
+    private _controlsRows=if (_stacked) then {
+        [[107,0.6,0.2,37.2,1.4,2],
+         [110,0.6,1.7,18.0,1.7,3],[111,0.6,3.6,18.0,1.7,3],
+         [112,0.6,5.5,1.8,1.7,3],[113,2.6,5.5,1.8,1.7,3],[114,4.6,5.5,13.8,1.7,3],
+         [117,0.6,7.4,18.0,1.7,3],
+         [118,19.4,1.7,9.0,1.7,3],[119,28.6,1.7,1.8,1.7,3],[120,30.6,1.7,1.8,1.7,3],
+         [115,19.4,3.6,8.8,1.7,3],[116,28.4,3.6,8.8,1.7,3],
+         [127,19.4,5.5,18.0,4.2,4]]
+    } else {
+        [[107,0.6,0.2,9.8,1.8,2],
+         [110,0.6,2.2,9.8,1.9,3],[111,0.6,4.3,9.8,1.9,3],
+         [112,0.6,6.4,1.8,1.9,3],[113,2.6,6.4,1.8,1.9,3],[114,4.6,6.4,5.8,1.9,3],
+         [117,0.6,8.5,9.8,1.9,3],
+         [118,0.6,10.6,6.0,1.9,3],[119,6.8,10.6,1.7,1.9,3],[120,8.7,10.6,1.7,1.9,3],
+         [115,0.6,12.7,4.7,1.9,3],[116,5.6,12.7,4.8,1.9,3],
+         [127,0.6,14.8,9.8,3.0,4]]
+    };
+    {
+        _x params ["_id","_dc","_dr","_cols","_rows","_tier"];
+        [_id,_status,_dc,_dr,_cols,_rows,_tier] call _place;
+    } forEach _statusRows;
+    {
+        _x params ["_id","_dc","_dr","_cols","_rows","_tier"];
+        [_id,_controls,_dc,_dr,_cols,_rows,_tier] call _place;
+    } forEach _controlsRows;
+    // The scrubber: the hint row, the bar, then its visible range, stacked in
+    // the region's own width so it stretches between the two panels.
+    [104,_scrubber,0,0.0,(_scrubber select 2),0.7,4] call _place;
+    [102,_scrubber,0,0.8,(_scrubber select 2),1.0,3] call _place;
+    [105,_scrubber,0,1.8,(_scrubber select 2),0.6,1] call _place;
+    // The pause badge sits in the middle of the player in both variants.
+    [121,[0,0,0,0],14.4,10.5,11.2,2.25,3] call _place;
+    {private _c=_d displayCtrl _x; if (!isNull _c) then {_c ctrlShow !BRP_statusCollapsed;};} forEach BRP_hudStatusBody;
+    {private _c=_d displayCtrl _x; if (!isNull _c) then {_c ctrlShow !BRP_controlsCollapsed;};} forEach BRP_hudControlsBody;
+    // One line at open and one per safe zone, so a run without eyes still
+    // records where the three regions landed.
+    if ((_d getVariable ["BRP_layoutLog",[]]) isNotEqualTo [safeZoneW,safeZoneH]) then {
+        _d setVariable ["BRP_layoutLog",[safeZoneW,safeZoneH]];
+        diag_log format ["Drewski Replay Mod hud layout: screen=%1x%2 safeZone=%3x%4 aspect=%5 stacked=%6 status=%7 controls=%8 scrubber=%9 (columns of 40, rows of 25)",_resolution select 0,_resolution select 1,safeZoneW,safeZoneH,_aspect,_stacked,_layout get "status",_layout get "controls",_layout get "scrubber"];
+    };
+};
+BRP_fnc_togglePanel={
+    params ["_d","_key"];
+    if (_key=="status") then {BRP_statusCollapsed=!BRP_statusCollapsed;} else {BRP_controlsCollapsed=!BRP_controlsCollapsed;};
+    [_d,(_d getVariable ["BRP_interactive",true])] call BRP_fnc_compactTimeline;
 };
