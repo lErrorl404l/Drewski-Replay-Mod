@@ -1,0 +1,63 @@
+{
+  "claim": "todo 13 - bake and read from recorded state metadata, and delete the snapshot",
+  "status": "done",
+  "branch": "bake/move-table-from-capture",
+  "base": "origin/integration 9e91e49",
+  "commit": "bake: take the move table from the capture",
+  "evidence": {
+    "gates": ".omo/evidence/task-13-engine-walk/gates.txt",
+    "mod_state": ".omo/evidence/task-13-engine-walk/mod-state.md",
+    "captured_page": ".omo/evidence/task-13-engine-walk/rhs-page.json"
+  },
+  "change": {
+    "producer/bake/bake.cjs": "the state table comes from replay/move-states.sqf and the native name list from producer/portable/lib/animation-names.json, so motion-config.json is no longer imported",
+    "producer/bake/lib/gaze.cjs": "clip file, speed and loop flag are read from the recorded table, and a state with no row cannot be baked",
+    "viewer/addon-source/reader.cjs": "the default animation path is the first state of the recorded page the repository ships, not motion-config.json",
+    "deleted": "producer/bake/lib/motion-config.json (1938 rows, 308,542 bytes)"
+  },
+  "snapshot_deletion_order": "the snapshot remained until every gate passed in this run, then was deleted in the same commit",
+  "acceptance": {
+    "snapshot_absent": "test ! -f producer/bake/lib/motion-config.json -> exit 0",
+    "grep": "grep -rn \"motion-config\" --include=*.cjs . -> 0 lines",
+    "gates": "runtime 0/0/0, cli, decode pwsh, portable-mission, move-pages, mission-files, recorder install, check-capture, compare-viewer, install-preview"
+  },
+  "mod_state": {
+    "capture": "fresh dedicated-server run of recorder/tests/RecorderSmoke.VR with -mod=\"@cba_a3;@rhsusf\", build 2.22.154089, 6,339 archive records",
+    "state": "RHS_HMMWV_Driver",
+    "file": "\\rhsusf\\addons\\rhsusf_hmmwv\\anims\\HMWVW_Driver",
+    "speed": 10000000000,
+    "looped": true,
+    "page": "tag M367, table CfgMovesMaleSdr declared 6023, 7 rows",
+    "reader": "producer/portable/lib/move-reader.sqf executed on the dedicated server against that page: PROBE|tag=M367|tables=1, PROBE_TABLE|CfgMovesMaleSdr|declared=6023|rows=7, PROBE|reader|rows=2|moves=1",
+    "baked_as_pose": false,
+    "why_not": "RHS_HMMWV_Driver is outside producer/portable/lib/animation-names.json, so it keeps the engine's own playback; the value the bake takes from the page is the table metadata"
+  },
+  "vanilla_delta": {
+    "fixture": "/home/matt/.omo/evidence/task-fixture-engine-walk/server-m367.rpt + smoke-m367.aar.gz",
+    "baseline_commit": "9e91e49, own publish-cli build",
+    "bytes": {"snapshot": 228534, "recorded_table": 228330},
+    "definitions": {"snapshot": 7, "recorded_table": 7},
+    "schedules": "identical",
+    "only_difference": "the loop flag on four definitions that the snapshot left unset (for example amovpercmwlkslowwrfldf_ver2 is looped in the recorded table)"
+  },
+  "viewer_manifest": {
+    "script": "pwsh -File scripts/Release-Viewer.ps1 -ArmaPath \"/ext/SteamLibrary/steamapps/common/Arma 3\"",
+    "before": {"addons/dr_dr_portable.pbo": "ffd4faa2cf1c65ebf841e41512a4f1ca15f9fba3a54e75c8ad6b272276194092"},
+    "after": {"addons/dr_dr_portable.pbo": "407fb498f1ee26783cf6cb37e0f7b77744e9cdfb51242dd868cc29e5b0be4365"},
+    "unchanged": {
+      "addons/dr_br103_goggles.pbo": "75fa15912941be9cb11ae8d6d16023933d575f9fdadeb360d3ad21d1ac95c885",
+      "mod.cpp": "e6e7399a6ed0427f87e150097cbb7d3507c10d7cffa873137695628415e88f15"
+    }
+  },
+  "gap_status": {
+    "complete": [
+      "the bake reads file, speed and loop from the recorded table",
+      "the snapshot is deleted and unreferenced",
+      "the viewer default path comes from a recorded page",
+      "a mod capture bakes and the reader executes on its page"
+    ],
+    "not_proven": "the RHS state is not baked as a pose, because the viewer carries no class for a state outside animation-names.json. That is unchanged behaviour, not a regression. The mod-state proof is the table row and the reader execution."
+  },
+  "cleanup": "no arma3server process left; /tmp/opencode/ew13-* capture areas and the temporary probe harness removed; the baseline worktree at /ext/Development/wt-ew13-base removed; releases/ and .hemttout/ are git-ignored build output",
+  "claim_row": "claims row 6 (per JSP 945 traceability)"
+}

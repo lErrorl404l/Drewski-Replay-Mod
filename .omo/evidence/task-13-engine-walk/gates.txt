@@ -1,0 +1,119 @@
+# Gates for PR 116, run 2026-12-13T07:53Z on branch bake/move-table-from-capture
+
+Base: origin/integration 9e91e49. Branch commit before the manifest: 3ede1e1.
+
+## node validation/check-runtime-sqf.cjs
+
+```
+Result: PASS (0 unlisted errors, 0 accepted)
+```
+
+## node producer/tests/cli.cjs
+
+```
+PASS: record installs the payload, packs the mission, is idempotent and refuses a customized file.
+PASS: record reads a packed mission, refuses a missing or different payload, and copies with --local.
+PASS: convert and record write beside the input when --out is absent.
+PASS: a taken default target moves to recorded, and two taken targets ask for --out.
+PASS: an unwritable input folder falls back to ./replays and says so.
+PASS: CLI parity suite complete.
+```
+
+## node producer/tests/decode.cjs --engine pwsh
+
+```
+sessions 2
+malformed 0
+combined 02edfc5ad34179b48e980c88422339e70796b2d6e11748c6af6ce54d616ef0c1
+```
+
+## node producer/tests/portable-mission.cjs
+
+```
+PASS: 6 mission addOns cases passed.
+```
+
+## node producer/tests/move-pages.cjs
+
+```
+PASS: a page with no table encodes to M366 and decodes to the same actors.
+PASS: a page with a table encodes to M367, keeps the table and the same actors.
+PASS: the packed page keeps the M367 tag, the table and the actors.
+PASS: the archived M366 page from the pre-change converter decodes.
+```
+
+## node scripts/tests/mission-files.cjs
+
+```
+PASS: an oversized member is refused before writing.
+PASS: an edit during packing is reported, not packed.
+```
+
+The golden PBO digest did not move. `recorder/payload/` is untouched by this
+branch.
+
+## pwsh -File recorder/tests/Test-Install-Linux.ps1
+
+```
+Payload digest: 4d98b4eaddd893cbbca2ba86515fb07ead9f4958f5afba97b7cbd42f4aff6769 (20 files).
+PASS: preview list, install, payload bytes, idempotent reinstall, no backslash paths, case-fold refusal, customized file protection, redirected folder refusal, upgrade hashes current.
+```
+
+## node recorder/tests/check-capture.cjs (retail fixture pair, two arguments)
+
+```
+Move page check skipped: no exported replay PBO was given.
+{"archiveRecords":5933,...,"moveTableName":"CfgMovesMaleSdr","moveStateRows":5575,"modMoveStates":0,"movePageTag":null,...}
+exit 0
+```
+
+## node recorder/tests/check-capture.cjs (fresh @cba_a3 @rhsusf capture, three arguments)
+
+```
+{"archiveRecords":6339,"richMotion":212,"visualRevisions":18,"soldierClass":"rhsusf_army_ocp_rifleman","vehicleClass":"rhsusf_m1025_w","downMs":4712,"recoveryMs":6709,"build":"222.154089","ace":false,"longIdentifiers":[],"moveTableName":"CfgMovesMaleSdr","moveStateRows":6023,"modMoveStates":410,"modMoveSample":["rhs_passenger_apc_generic01_settlein","rhs_passenger_apc_generic01","rhs_passenger_apc_generic02_settlein"],"movePageTag":"M367","movePageRows":7,"movePageActors":2,"movePageCount":1}
+exit 0
+```
+
+## node viewer/tests/compare-viewer.cjs /tmp/opencode/ew13-legacy .hemttout/build
+
+```
+br103_goggles: prefix=dr\addons\br103_goggles members=1 classes=7 keys=0
+dr_portable: prefix=dr\addons\dr_portable members=2 classes=53549 keys=49408
+The HEMTT output matches the legacy viewer build.
+```
+
+## pwsh -File scripts/Release-Viewer.ps1 -ArmaPath "/ext/SteamLibrary/steamapps/common/Arma 3"
+
+```
+75fa15912941be9cb11ae8d6d16023933d575f9fdadeb360d3ad21d1ac95c885  addons/dr_br103_goggles.pbo
+407fb498f1ee26783cf6cb37e0f7b77744e9cdfb51242dd868cc29e5b0be4365  addons/dr_dr_portable.pbo
+e6e7399a6ed0427f87e150097cbb7d3507c10d7cffa873137695628415e88f15  mod.cpp
+
+Manifest: <worktree>/scripts/viewer-hashes.json
+Release:  <worktree>/releases/dr-3.7.1.zip
+SHA-256:  93a6a1f32bc6dfa608471cb13cf9ebe35268c3aec9190f6c0a2556fc263a09ac
+```
+
+`addons/dr_dr_portable.pbo` moved from
+`ffd4faa2cf1c65ebf841e41512a4f1ca15f9fba3a54e75c8ad6b272276194092` to
+`407fb498f1ee26783cf6cb37e0f7b77744e9cdfb51242dd868cc29e5b0be4365`.
+The goggles PBO and `mod.cpp` did not move.
+
+## node scripts/tests/install-preview.cjs
+
+```
+install-preview: 28 checks pass
+```
+
+## Acceptance checks
+
+```
+test ! -f producer/bake/lib/motion-config.json   -> exit 0
+grep -rn "motion-config" --include=*.cjs .       -> 0 lines, exit 1
+```
+
+## Mod state
+
+`mod-state.md` beside this file. The fresh RHS capture bakes a page that names
+`RHS_HMMWV_Driver`, and the engine executes the reader on that page
+(`PROBE|reader|rows=2|moves=1`).
