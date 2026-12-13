@@ -74,8 +74,8 @@ BAR_fnc_queueRows = {
     private _rows=_this; private _ok=false;
     isNil {
         if (count BAR_queue + count _rows <= BAR_queueLimit) then {
-            // The writer holds a batch until the queue has waited BAR_batchAge, measured
-            // from arrival: a row reaches here already older than that after delivery.
+            // The writer fills a line to the cap and writes it, and holds a short batch
+            // for at most BAR_batchAge measured from arrival.
             if (count BAR_queue==0) then {BAR_queueHeadAt=diag_tickTime;};
             BAR_queue append _rows; _ok=true;
         }

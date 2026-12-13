@@ -6,49 +6,102 @@ BAR_writerActive=true;
 // Dedicated unscheduled writer slice: do not compete with scheduled capture loops.
 // Stop checking the budget only inside one bounded packet; it can overrun by that packet.
 BAR_writerFrames=0; BAR_writerTotalMS=0; BAR_writerMaxMS=0; BAR_writerRows=0;
+// Characters a queued row adds to its line, counted the way the encoder spends them.
+// A motion row costs its delta against the cached row when the encoder can make one,
+// and its full text when it cannot, so the writer repeats the encoder's test over the
+// same cache. A full motion row is about 147 characters against a delta of about 46:
+// a hint that promises a delta the encoder then declines overfills the packet, emit
+// splits it, and that split resets the delta cache, so the retry writes every row full.
+BAR_fnc_rowChars = {
+    private _row = _this select 0;
+    private _tag = _row select 0;
+    private _full = count str _row;
+    private _size = _full;
+    if (_tag == "rs") then {
+        _size = 128 + 4 * count (_row select 8);
+        // A fragment the encoder has already carried inside its 30-second slot window
+        // leaves as a 45-character repeat, not a 640-character array. Estimate what the
+        // encoder will do, or one fragment per line spends a wrapper on each.
+        if (count _row == 9 && {count (_row select 8) > 12} && {!isNil "BAR_wireLookup"}
+            && {({(_x < 0) || {_x > 255}} count (_row select 8)) == 0}) then {
+            private _slot = BAR_wireLookup getOrDefault [str (_row select 8), -1];
+            private _entry = if (_slot < 0) then {[]} else {BAR_wireSlots select _slot};
+            if (_slot >= 0 && {count _entry > 2} && {diag_tickTime - (_entry select 2) < 30}) then {_size = 60};
+        };
+    };
+    if (_tag == "rm" && {!isNil "BAR_wireMotion"}) then {
+        private _old = BAR_wireMotion getOrDefault [_row select 2, []];
+        if (count _old > 0 && {count (_old select 0) == count _row}) then {
+            private _prev = _old select 0;
+            if (({abs _x>8000000} count (_row select [3])) == 0
+                && {(_row select 1) >= (_prev select 1)}
+                && {(_row select 1) - (_old select 2) < 5000}) then {
+                private _lo = 0; private _hi = 0; private _diffs = []; private _wide = false;
+                for "_i" from 3 to (count _row - 1) do {
+                    if ((_row select _i) != (_prev select _i)) then {
+                        private _bit = _i - 3;
+                        if (_bit < 14) then {_lo = _lo + 2^_bit} else {_hi = _hi + 2^(_bit - 14)};
+                        private _step = (_row select _i) - (_prev select _i);
+                        if (abs _step>8000000) then {_wide = true};
+                        _diffs pushBack _step;
+                    };
+                };
+                // The encoder keeps the delta only while it is shorter than the full row.
+                if (!_wide) then {
+                    private _delta = ["rd", _row select 1, _row select 2, _old select 1, _lo, _hi] + _diffs;
+                    _size = _full min (count str _delta);
+                };
+            };
+        };
+    };
+    _size
+};
 BAR_writerEH=addMissionEventHandler ["EachFrame", {
     if (!BAR_writerActive || {!BAR_running}) exitWith {};
     call BAR_fnc_nativePoll;
     private _start=diag_tickTime; private _written=0; private _blocked=BAR_nativeFault;BAR_nativeFromWriter=true;
     private _budget=if (count BAR_queue>4000) then {8} else {4};
-    // A line is only worth writing when it is nearly full. The queue is drained every
-    // frame otherwise, so a threshold alone never binds and lines stay about 300 bytes.
-    // Hold until the head row is BAR_batchAge old, then write what has accumulated.
-    private _head=if (count BAR_queue>0) then {BAR_queue select 0} else {[]};
-    // Delivery commits write at once so an owner is acknowledged without waiting;
-    // everything else waits for the hold window measured from queue arrival.
-    private _due=false;
-    if (count _head>2) then {
-        if ((_head select 0)=="deliveryCommit") then {_due=true} else {_due=(diag_tickTime-BAR_queueHeadAt)*1000>=BAR_batchAge;};
-    };
-    while {_due && {count BAR_queue>0} && {!_blocked} && {_written<512} && {(diag_tickTime-_start)*1000<_budget}} do {
-        private _batch=[]; private _commits=[]; private _chars=30; private _n=0; private _stop=false;
-        while {_n<count BAR_queue && {_n<64} && {!_stop}} do {
-            private _row=BAR_queue select _n; private _tag=_row select 0;
-            if (_tag=="deliveryCommit") then {_commits pushBack (_row select [1]);_n=_n+1;} else {
-                // Cheap size estimates; emit still measures the exact final text and splits oversized packets.
-                // A motion row costs about 46 characters on the delta path and its own text
-                // length when the encoder cannot delta it, so read the same cache the encoder
-                // reads. An under-counted full row overflows the packet, and that split resets
-                // the cache, which makes every row full for one line.
-                private _size=if (_tag=="rm") then {
-                    if (isNil "BAR_wireMotion" || {(BAR_wireMotion getOrDefault [_row select 2,[]]) isEqualTo []}) then {count str _row} else {46}
+    // A line spends its wrapper and framing on whatever records it carries, so a row
+    // alone on a line pays about a third of its bytes for structure. Fill toward the
+    // cap first and write only when the batch is as full as the cap allows, or when
+    // its head row has waited BAR_batchAge, whichever comes first. That bounds the
+    // added latency to BAR_batchAge while a dense batch still writes at once.
+    private _cap=if (BAR_nativeEnabled) then {30000} else {BAR_lineCap-60};
+    private _go=true;
+    while {_go} do {
+        if (_blocked || {_written>=512} || {count BAR_queue==0} || {(diag_tickTime-_start)*1000>=_budget}) then {_go=false} else {
+            private _batch=[]; private _commits=[]; private _chars=30; private _n=0; private _full=false;
+            while {_n<count BAR_queue && {_n<192} && {!_full}} do {
+                private _row=BAR_queue select _n; private _tag=_row select 0;
+                if (_tag=="deliveryCommit") then {
+                    // A delivery commit writes at once so its owner is acknowledged
+                    // without waiting for the hold window.
+                    _commits pushBack (_row select [1]);_n=_n+1;
                 } else {
-                    if (_tag=="rs") then {128+4*count (_row select 8)} else {count str _row}
-                };
-                // Fill to the packet cap less the wrapper and quote allowance; emit still
-                // measures the exact text and splits an oversize packet in halves. The
-                // reserve is the packet wrapper plus the RPT tag, about 30 characters,
-                // so the batch lands near the cap instead of a sixth below it.
-                if (_chars+_size>(if (BAR_nativeEnabled) then {30000} else {BAR_lineCap-60}) && {count _batch>0}) then {_stop=true;} else {
-                    _batch pushBack _row;_chars=_chars+_size+1;_n=_n+1;
+                    // The hint is the exact text the encoder will write; emit still
+                    // measures the final line and splits an oversize packet.
+                    private _size=[_row] call BAR_fnc_rowChars;
+                    if (_chars+_size>_cap && {count _batch>0}) then {_full=true} else {
+                        _batch pushBack _row;_chars=_chars+_size+1;_n=_n+1;
+                    };
                 };
             };
-        };
-        if (_n>0) then {
-            private _ok=true;
-            if (count _batch>0) then {_ok=["batch",_batch] call BAR_fnc_emit;};
-            if (_ok) then {_commits call BAR_fnc_commitLogged;BAR_queue deleteRange [0,_n];_written=_written+_n;} else {_blocked=true;};
+            private _ready=if (count _commits>0) then {true} else {
+                _full || {_n>=192} || {(diag_tickTime-BAR_queueHeadAt)*1000>=BAR_batchAge}
+            };
+            if (!_ready) then {_go=false} else {
+                private _ok=true;
+                if (count _batch>0) then {_ok=["batch",_batch] call BAR_fnc_emit;};
+                if (_ok) then {
+                    _commits call BAR_fnc_commitLogged;BAR_queue deleteRange [0,_n];_written=_written+_n;
+                    // Restart the hold window for the rows still queued. They arrived before
+                    // now, so this under-counts their wait by one frame at most, and it keeps
+                    // the window tied to the batch being filled rather than to the first row
+                    // the queue ever took: a continuous stream never empties the queue, and a
+                    // clock left at the first arrival would be permanently expired.
+                    if (count BAR_queue==0) then {BAR_queueHeadAt=0} else {BAR_queueHeadAt=diag_tickTime};
+                } else {_blocked=true;_go=false;};
+            };
         };
     };
     BAR_nativeFromWriter=false;
@@ -68,7 +121,7 @@ BAR_fnc_finishSession = {
     // Flush accepted server rows, then the server-owned sender tail while ownership
     // validation still runs. Remote clients require delivery before mission teardown.
     private _drain = {
-        private _tail=BAR_queue; BAR_queue=[];
+        private _tail=BAR_queue; BAR_queue=[]; BAR_queueHeadAt=0;
         {_x call BAR_fnc_emit;} forEach _tail;
     };
     call _drain;
