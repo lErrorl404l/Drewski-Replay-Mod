@@ -50,7 +50,9 @@ BRP_fnc_nativeExplosion={
     } else {
         triggerAmmo _projectile;
     };
-    private _lifetime=if (_sim in ["shotsmoke","shotsmokex","shotilluminating"]) then {10 max getNumber (_cfg >> "timeToLive")} else {10};
+    // Every timer round carries its own life in config. The floor keeps a round
+    // whose class omits the property, or gives it less, on screen long enough.
+    private _lifetime=(getNumber (_cfg >> "timeToLive")) max 10;
     BRP_nativeBlasts pushBack [_projectile,diag_tickTime+_lifetime];
     diag_log format ["Drewski Replay Mod native explosion: ammo=%1 ASL=%2",_ammo,_pos];
 };

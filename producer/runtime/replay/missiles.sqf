@@ -33,6 +33,8 @@ BRP_fnc_missileModel={
     if (!isClass _cfg) exitWith {["",true]};
     private _sim=toLower getText (_cfg >> "simulation");
     // Bullets, thrown rounds and countermeasure flares already have a visual path.
+    // A timer round is drawn by native-explosions.sqf, which owns its timeToLive
+    // life. No CfgAmmo property classifies a timer round, so the list stays.
     if (_sim=="shotbullet" || {(_sim find "shotcm")==0} || {_sim in ["shotgrenade","shotsmoke","shotsmokex","shotilluminating","shottimebomb","shotmine"]}) exitWith {["",false]};
     private _model=getText (_cfg >> "model");
     if (_model!="" && {toLower _model find ".p3d"<0}) then {_model=_model+".p3d";};
