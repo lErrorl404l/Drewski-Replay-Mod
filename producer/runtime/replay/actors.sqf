@@ -413,8 +413,9 @@ BRP_fnc_createActor = {
         // A wrong soldier shows the wrong equipment and faction. Draw the recorded
         // model, then the neutral block. `point` names the branch that produced an
         // object, so the line cannot report a model the viewer did not draw, and
-        // `reason` names why the recorded class was not created. The config walk
-        // is inside the guard, so it costs one pass per class.
+        // `reason` names why the recorded class was not created. The fallback
+        // line reports `model` from the same branch, so it names what was drawn.
+        // The config walk is inside the guard, so it costs one pass per class.
         private _reason=if (_known) then {"creation-failed"} else {"class-absent"};
         private _point="none";
         if (_model != "") then {
@@ -434,7 +435,7 @@ BRP_fnc_createActor = {
         if !(_class in BRP_missing) then {
             BRP_missing pushBack _class;
             private _mod = if (isClass (configFile >> "CfgVehicles" >> _class)) then {configSourceMod (configFile >> "CfgVehicles" >> _class)} else {""};
-            diag_log format ["DREWSKI_FALLBACK|class=%1|mod=%2|model=%3",_class,_mod,[_model, "none"] select (_model=="")];
+            diag_log format ["DREWSKI_FALLBACK|class=%1|mod=%2|model=%3",_class,_mod,[_model, "none"] select (_point!="model")];
         };
     };
     if (isNull _o) exitWith {
