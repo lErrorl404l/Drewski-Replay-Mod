@@ -36,12 +36,9 @@ Gates run
   node scripts/tests/audit-citations.cjs       PASS (24 citations)
   dotnet test producer/cli/tests               47 cases pass
 
-Outstanding
------------
-The per-run animation counters and the two pace-different replay runs are not
-yet measured. The first unattended recording attempt (walk pace copy of
-RecorderSmoke.VR through validation/Test-LinuxRoundTrip.ps1 against the Steam
-server) never loaded the recorder: the server log shows the mission read line
-repeating and no DREWSKI_CAPTURE_CAPS, so no round was captured. The known-good
-host for that step is /ext/Development/a3pm-server, the server task 17 used.
-No claim of smoother motion is made until those counters exist.
+Replay counters
+---------------
+Four unattended runs on two recordings of different pace, each with the derived
+bands and with the old constants, are recorded in replay-counters.txt beside
+this file. The gait clip counters differ exactly where the boundaries moved.
+No smoother-motion claim is made.

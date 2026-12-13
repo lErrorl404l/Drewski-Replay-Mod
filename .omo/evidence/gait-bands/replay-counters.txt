@@ -1,0 +1,77 @@
+Gait band replay counters
+=========================
+Four unattended replay runs on this host: two recordings of different pace, each
+played once with the bands its own conversion derived and once with the old
+constants stated as an override. Same replay, same ramp, only the five
+boundaries differ.
+
+Recordings
+----------
+Both rounds were recorded on /ext/Development/a3pm-server, the server that
+hosted task 17's round. The mission is a copy of recorder/tests/RecorderSmoke.VR
+whose only change is a pacing loop before the smoke sequence; the fixture itself
+is untouched.
+
+  pace-walk     log 2,601,606 B, 5,894 BAR1 packets
+  pace-sprint   log 2,614,276 B, 5,913 BAR1 packets
+                setSpeedMode FULL with doMove produced a 4.5 m/s run, not the
+                engine's 6.3 m/s sprint, so the faster round is faster, not a
+                full sprint.
+
+Conversion (branch binary, this host)
+-------------------------------------
+  pace-walk    Gait bands (derived): 1.38 1.43 1.47 3.26 5.05 m/s from 1067
+               moving on-foot samples
+  pace-sprint  Gait bands (derived): 1.50 2.72 3.93 4.21 4.49 m/s from 968
+               moving on-foot samples
+
+Runs
+----
+  node validation/probe-replay.cjs <replay.pbo> --allow-fallback
+      --runtime checkout --timeout 600 --set 'BRP_walkProbe=[0.5,7.0]'
+      [--set 'BRP_gaitBandsOverride=[1.65,2.15,3.8,4.95,6.3]'] --keep
+
+BRP_walkProbe ramps the shoulder camera's pace from 0.5 to 7.0 m/s across the
+replay, so each frame is counted under the band its pace falls in. The override
+states the pre-change constants; without it the manifest's own bands are used.
+
+Counters, quoted verbatim at the same cumulative sample index (6500), which all
+four runs reached:
+  pace-walk, derived
+    DRCCAM|gaitcounts|walk=2369|run=3069|evade=1062|crouch=0|samples=6500|source=derived|bands=[1.3813,1.42626,1.47122,3.26079,5.05035]
+  pace-walk, old constants
+    DRCCAM|gaitcounts|walk=4129|run=2371|evade=0|crouch=0|samples=6500|source=override|bands=[1.65,2.15,3.8,4.95,6.3]
+  pace-sprint, derived
+    DRCCAM|gaitcounts|walk=5522|run=978|evade=0|crouch=0|samples=6500|source=derived|bands=[1.49883,2.71599,3.93315,4.21178,4.4904]
+  pace-sprint, old constants
+    DRCCAM|gaitcounts|walk=4116|run=2384|evade=0|crouch=0|samples=6500|source=override|bands=[1.65,2.15,3.8,4.95,6.3]
+
+Shares:
+  pace-walk    derived  walk 36.4  run 47.2  evade 16.3 percent
+               old      walk 63.5  run 36.5  evade  0.0 percent
+  pace-sprint  derived  walk 85.0  run 15.0  evade  0.0 percent
+               old      walk 63.3  run 36.7  evade  0.0 percent
+
+Read against the boundaries, each shift is the boundary moving:
+  pace-walk:   walk/run split 1.43 derived against 2.15 old, so more frames
+               fall in run; run/sprint split 3.26 against 4.95, so evade is
+               reached at all, 1062 frames against 0.
+  pace-sprint: walk/run split 2.72 against 2.15, so fewer frames fall in run,
+               15.0 against 36.7 percent, and the same replay's own conversion
+               puts the split above the pace most frames reach.
+The bands in use are printed in every line, so an override or fallback run
+cannot be mistaken for a derived one.
+
+Caveats
+-------
+- All four probe runs reported verdict fail on window focus and frame gap. The
+  counters come from the client's own RPT; the failures are the unattended
+  environment, not the counters.
+- The runs ended at different replay times, so only the like-for-like index is
+  compared. Final lines, quoted for completeness:
+    pace-walk derived  samples=7000  walk=2369 run=3069 evade=1562
+    pace-walk old      samples=19000 walk=4129 run=6974 evade=7897
+    pace-sprint derived samples=17000 walk=5522 run=3716 evade=7762
+    pace-sprint old     samples=17000 walk=4116 run=6959 evade=5925
+- No claim is made that motion is smoother. The claim is that the clip the
+  shoulder camera selects now changes where the recording's own gaits are.
