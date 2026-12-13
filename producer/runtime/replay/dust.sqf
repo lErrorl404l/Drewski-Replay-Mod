@@ -192,17 +192,20 @@ BRP_fnc_dustFrame={
                     // class with no array at all takes the table for both sides.
                     if ((_pair param [0,""])=="" || {(_pair param [1,""])==""}) then {
                         private _report=[(typeOf _vehicle),"table"] call BRP_fnc_dustLogOpen;
-                        // Counted before the fill below, and read only by the log
-                        // line it feeds, so no branch guards the count itself.
-                        private _filled=0;
-                        if ((_pair param [0,""])=="") then {_filled=_filled+1;};
-                        if ((_pair param [1,""])=="") then {_filled=_filled+1;};
+                        // Which sides were empty before the lookup, so `filled`
+                        // is measured on the pair that results, not on the gap.
+                        private _empty=[(_pair param [0,""])=="",(_pair param [1,""])==""];
                         private _tablePair=[_table,_surface] call BRP_fnc_dustPair;
                         if (_pair isEqualTo []) then {_pair=["",""];};
                         if ((_pair select 0)=="") then {_pair set [0,_tablePair param [0,""]];};
                         if ((_pair select 1)=="") then {_pair set [1,_tablePair param [1,""]];};
                         if (_report) then {
-                            [(typeOf _vehicle),format ["%1|surface=%2|filled=%3",_table,_surface,["one","both"] select (_filled==2)],"table"] call BRP_fnc_dustLog;
+                            // A table that resolves nothing leaves the side empty,
+                            // so the line reports `none` and names no emitter.
+                            private _filled=0;
+                            if ((_empty select 0) && {(_pair select 0)!=""}) then {_filled=_filled+1;};
+                            if ((_empty select 1) && {(_pair select 1)!=""}) then {_filled=_filled+1;};
+                            [(typeOf _vehicle),format ["%1|surface=%2|filled=%3",_table,_surface,["none","one","both"] select _filled],"table"] call BRP_fnc_dustLog;
                         };
                     };
                     for "_side" from 0 to 1 do {
