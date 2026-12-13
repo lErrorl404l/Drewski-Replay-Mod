@@ -243,7 +243,7 @@ command is documented there.
 | `view-range.sqf:23, 44, 53` (6,7) | 40 m invalidates the near list, 100 m wake and 50 m sleep, pose column 11 is the proxy position. | `getObjectViewDistance` is already read. Column 11 is the recording schema. | Keep. |
 | `headless.sqf:69-70` (1) | `Land_HelipadEmpty_F` is a harmless world object, and the viewer defaults are repeated. | The class is vanilla. `createVehicleLocal` is the engine call. | Keep. |
 | `headless.sqf:213, 219` (6) | 0.05 s server poll and a 0.1 s step. | `diag_deltaTime` is the engine clock. | Keep. |
-| `initServer.sqf:19, 23, 25, 85, 102` (5,6,7) | 40000 m view distance ceiling, an eight-field weather packet, 5 s weather transition, 0.05 s seek poll, 2 s disconnect grace. | `setViewDistance`, `setOvercast` and `setObjectViewDistance` are the engine calls. The packet shape is the wire format. | Keep. |
+| `initServer.sqf:19, 23, 25, 85, 102` (5,6,7) | 40000 m view distance ceiling, an eight-field weather packet, 5 s weather transition, 0.05 s seek poll, 2 s disconnect grace. | `setViewDistance`, `setOvercast` and `setObjectViewDistance` are the engine calls. The packet shape is the wire format. The removed line called `objectViewDistance`, which is not a command and never existed, so it failed on every host; `getObjectViewDistance` is the real command. | Keep. |
 
 ## What the audit found
 
