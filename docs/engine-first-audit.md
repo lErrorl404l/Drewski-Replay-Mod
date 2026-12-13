@@ -80,9 +80,9 @@ command is documented there.
 | 110-113 (2) | ~~The pose pack was baked against thirteen named vanilla passenger-aim clips.~~ | Removed. The lookup asked `isClass (configFile >> "CfgMovesMaleSdr" >> _x)` and the clips live under `>> "States" >>`, so the map was empty in every shipped build. | Removed with the pack: the engine never aims a cargo passenger (`knowsAbout` 0 in ten seated samples) and no measured replay records one (`recordedCargo` 0 of 121 samples), so no caller remained. |
 | 116 (1) | ~~The seat pack is the patch `DR364Seats`.~~ | `isClass (configFile >> "CfgPatches" >> …)` is the engine query and it answered true: the pack's own config declares `class DR364Seats`, and `dr_dr364seats.pbo` was in the shipped manifest. The guard was not the fault. | Removed with the pack. The feature never ran because `DR364_seats` was empty: the lookup omitted the `States` segment. `dr_dr364seats.pbo` is no longer shipped, and an upgrade moves an installed copy to the backup folder. |
 | 130-133 (2) | ~~Pose grid: −70..70° in 2° rows, −120..120° in 8° columns, 30 columns per cycle, clip names `DR364Pose<slot>P<row>`.~~ | Own pose pack naming. | Removed with the pack: 923 states that no shipped path reached. |
-| 142 (2) | A downed clip carries `unconscious` or `incapacitated` in its name. | `lifeState` gives the engine vocabulary for a live unit, not for a recorded clip name. `CfgMoves` has no state-class property in the index. | Defer, with an experiment: the runtime still matches `unconscious` or `incapacitated` in the recorded clip name, because no documented `CfgMoves` property classifies a downed state. The check that would settle it is a dump of `configProperties [configFile >> "CfgMovesMaleSdr" >> "States" >> "Unconscious", "true", false]` beside a standing state, to show whether any property separates the two. Not run, because this pass changes documentation only and the dump needs a dedicated server. |
+| 142 (2) | ~~A downed clip carries `unconscious` or `incapacitated` in its name.~~ | `CfgMoves` documents `actions`, "the action class/group to which this state belongs". | **Now config**: `BRP_fnc_stateIsDowned` reads `actions` through inheritance and treats the measured dead family as downed. One dedicated server on 2026-12-13 separated the states: `DOWNED\|Unconscious\|actions=DeadActions\|downed=true`, `DOWNED\|Incapacitated\|actions=ToIncapacitatedAction\|downed=true`, `DOWNED\|AmovPercMstpSrasWrflDnon\|actions=RifleStandActions\|downed=false`. The word match stays as the fallback for a state with no `actions`, proven on a name that is no class: `FALLBACK\|state\|unconsciousStandin\|downed=true`. |
 | 147, 167-168 (2) | `<none>` and `_player` are engine gesture sentinels, and gestures live in `CfgGesturesMale`. | `gestureState` and `isClass (configFile >> "CfgGesturesMale" >> "States" >> _gesture)` are the engine answers. | Keep. |
-| 158 (2) | Reload and throw gestures carry those words, with a 400 ms tail. | `CfgGesturesMale` has no action-class property in the index. | Defer, with an experiment: the runtime still matches the `reload` and throw words in the recorded gesture name. The check is a dump of every property on one reload clip and one throw clip under `CfgGesturesMale >> States`, to show whether a property names the action. Not run, because this pass changes documentation only and the dump needs a dedicated server. |
+| 158 (2) | Reload and throw gestures carry those words, with a 400 ms tail. | `CfgGesturesMale` names no action property, but the throw clip carries `mask=Throwing` and `soundOverride=grenade_throw`. | **Now config for throw, word match for reload**: `BRP_fnc_gestureIsThrow` tests `mask` and `soundOverride`; `THROW\|GestureThrowGrenade\|mask=Throwing\|soundOverride=grenade_throw\|isThrow=true`, `THROW\|WeaponMagazineReloadStand_g\|mask=handsWeapon\|soundOverride=\|isThrow=false`. **Limit**: the measured reload clip shares `mask=handsWeapon` with the unrelated `GestureAttackStand` and no property names reload, so reload stays a word match. A gesture with neither property keeps the throw word match as the fallback, proven on `THROW\|fallback\|throwStandin\|mask=\|soundOverride=\|isThrow=true`. |
 | 231, 245 (2) | The `looped` flag is the config property that marks a cycle. | `getNumber (configFile >> _moves >> "States" >> _anim >> "looped")` is the config read. | Keep: already config. |
 | 157, 183, 239 (6) | 160 ms and 120 ms envelopes, 240/3000 ms and 0.05 speed floor. | Tuning of the blend. | Keep. |
 
@@ -190,7 +190,7 @@ command is documented there.
 | `dust.sqf:115, 117, 127, 131` (6) | 5 m/s starts dust, 400 m render radius, 8 emitters, 300 ms per puff, 0.6 s life, `#particlesource`. | `#particlesource` is the engine emitter class. The rest is budget tuning. | Keep. |
 | `config-effects.sqf:12, 35` (4,6) | The cloudlet parameters that need a real surface are `intensity`, `surfnormal`, `inspeed` and `disttosurface`; lifetime is clamped 0.06 to 10 s. | The parameter list is the `CfgCloudlets` schema, read from the config entry. | Keep. |
 | `config-effects.sqf:18-26` (4) | Explosion effects are `explosionEffects`, surface hits are `HitEffects`, and a wrapper child has `simulation == "particles"`. | `getText` and `isClass` on the config, already used. | Keep: already config. |
-| `config-effects.sqf:48` (4) | The fallback impact is the vanilla `\A3\Data_F\ParticleEffects\Universal\Universal` p3d with fixed frame and colour values. | It is used only when no config effect resolves, and config cannot name an effect for a row that carries none. | Defer, with an experiment: the fallback stays, because config cannot name an effect for an impact row that carries none. The check is a run that logs each impact row which reaches the fallback, to show whether any retail round does. Not run, because this pass changes documentation only. |
+| `config-effects.sqf:48` (4) | The fallback impact is the vanilla `\A3\Data_F\ParticleEffects\Universal\Universal` p3d with fixed frame and colour values. | It is used only when no config effect resolves. | **Measured**: the fallback stays, and the cause is not the key. `HitEffects` is keyed by the surface's `impact` value (22 measured keys, `hitGroundSoft` to `hitWater`) and its value is a top-level effect class, so the read is already correct. Of 856 retail pairs, 620 carry no key (428 use the `default_Mat` token of `CfgSurfaces >> Default`) and 234 resolve to a surface-driven class that `setParticleClass` cannot evaluate, so only 2 make a layer. See "Third pass". |
 
 ## `native-explosions.sqf`, `missiles.sqf`, `whizz.sqf`, `launcher-smoke.sqf`, `destruction.sqf`
 
@@ -380,6 +380,51 @@ The run logs stay outside git at `/ext/Development/build-out/rig/logs/`:
 `r3.txt` and `r4.txt` with `analysis-r3-r4.txt`, and the earlier pair as
 `r1.txt` and `r2.txt`.
 
+
+## Third pass: three measured runtime facts
+
+The evidence is the recorded run in pull request 123, and the same 856-pair
+sweep run again against this tree.
+
+### The impact key was already right
+
+`HitEffects` is keyed by the surface's `impact` string, not by the ammo class
+and not by a separate namespace. A dump of `B_65x39_Caseless >> HitEffects`
+returned 22 keys, `hitFoliage` to `hitWater`, and each value is a top-level
+effect class:
+
+```
+HKID|name=hitGroundSoft|isClass=false|val=ImpactEffectsSmall
+HKID|name=hitConcrete|isClass=false|val=ImpactConcrete
+HKID|name=hitMan|isClass=false|val=ImpactEffectsBlood
+```
+
+The runtime already reads that key. `configFile >> "ImpactEffectsSmall"` is a
+class with 7 particle layers, so the read does yield layers. The 854 fallbacks
+have two causes, and neither is the key:
+
+- 620 pairs carry no key. `GdtSoil` and `GdtSeabed` inherit `impact=default_Mat`
+  from `CfgSurfaces >> Default`, which is the engine's "no specific material"
+  token and has no per-ammo entry.
+- 234 pairs resolve to a class whose layers are surface-driven: `moveVelocity`
+  reads `surfNormal` and `inSpeed`, and `lifeTime` and `color` read `dustness`.
+  The `setParticleClass` page states that simple expressions "will not be
+  evaluated by this command, which might make the whole class unusable in
+  script", so `BR89_fnc_standaloneCloudlet` rejects them and the neutral dust is
+  drawn. That is correct for a standalone source with no surface.
+
+The same sweep, before and after this change:
+
+```
+SWEEP|D|summary|ammo=214|rows=856|fallback=854|share=99.77
+AFTER|summary|ammo=214|rows=856|fallback=854|share=99.77|keyEmpty=620|classOk=236
+```
+
+The count cannot improve without rendering the surface-driven cloudlets, which
+needs a particle array the record does not carry (surface normal and dust
+amount). The fallback therefore stays, and the code now names the reason it is
+taken: `Drewski Replay Mod impact effect: <ammo> key=default_Mat-token ...` and
+`... layers=0 standalone=false ...`.
 
 ## Verified signatures
 

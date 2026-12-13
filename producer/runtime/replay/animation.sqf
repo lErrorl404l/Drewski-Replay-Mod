@@ -152,13 +152,55 @@ BRP_fnc_posePhase={
     if (_loop) then {_phase=(_phase max 0) mod 1;};
     _phase max 0 min 1
 };
+// A move state is downed when its actions group is the dead family. The four
+// groups are measured (engine-first audit): DeadActions, ToIncapacitatedAction,
+// ToIncapacitatedRifleAction and ReviveWoundedDefaultActions. A state with no
+// actions keeps the word match as the fallback.
+BRP_fnc_stateIsDowned={
+    params ["_name",["_moves","CfgMovesMaleSdr"]];
+    private _actions=toLower getText ((configFile >> _moves >> "States" >> _name) >> "actions");
+    if (_actions=="") exitWith {
+        if (!(missionNamespace getVariable ["BRP_loggedDownedWord",false])) then {
+            BRP_loggedDownedWord=true;
+            diag_log format ["Drewski Replay Mod downed fallback: %1 has no actions, word match used",_name];
+        };
+        (toLower _name find "unconscious">=0) || {toLower _name find "incapacitated">=0}
+    };
+    _actions in ["deadactions","toincapacitatedaction","toincapacitatedrifleaction","revivewoundeddefaultactions"]
+};
+// A throw gesture is named by mask=Throwing or soundOverride=grenade_throw, not
+// by the substring "throw". Reload keeps the word match: the measured reload
+// clip shares mask=handsWeapon with an unrelated reaching gesture and no
+// property names it, so a mask test cannot separate it. The word match also
+// remains the fallback for a gesture that carries neither property.
+BRP_fnc_gestureIsThrow={
+    params ["_name",["_moves","CfgMovesMaleSdr"]];
+    private _root=[_moves,"CfgGesturesMale"] select (isClass (configFile >> "CfgGesturesMale" >> "States" >> _name));
+    private _cfg=configFile >> _root >> "States" >> _name;
+    // The verdict stays explicit: an exitWith inside a then block exits only
+    // that block, so the property result must not rely on it.
+    private _verdict=-1;
+    if (isClass _cfg) then {
+        private _mask=getText (_cfg >> "mask");
+        private _sound=getText (_cfg >> "soundOverride");
+        if (toLower _mask=="throwing" || {toLower _sound=="grenade_throw"}) then {_verdict=1} else {
+            if (_mask!="" || {_sound!=""}) then {_verdict=0};
+        };
+    };
+    if (_verdict>=0) exitWith {_verdict==1};
+    if (!(missionNamespace getVariable ["BRP_loggedThrowWord",false])) then {
+        BRP_loggedThrowWord=true;
+        diag_log format ["Drewski Replay Mod throw fallback: %1 has no mask or soundOverride, word match used",_name];
+    };
+    toLower _name find "throw">=0
+};
 // Gesture weights are separate from body phase. Preserve the recorded envelope,
 // and bridge sparse boundaries without delaying shots, reload events or throws.
 BRP_fnc_gesturePose={
     params ["_o","_a","_b","_f","_moves","_driver","_lower","_speed"];
     private _gesture=_o getVariable ["BRP_gesture",""];
     private _last=_o getVariable ["BRP_gesturePose",[]];
-    private _blocked=_driver || {_o getVariable ["BRP_dead",false]} || {_lower find "unconscious">=0} || {_lower find "incapacitated">=0};
+    private _blocked=_driver || {_o getVariable ["BRP_dead",false]} || {[_lower,_moves] call BRP_fnc_stateIsDowned};
     if (_blocked) exitWith {
         _o switchGesture ["",0,1,_driver];
         _o setVariable ["BRP_gesturePose",[]];
@@ -173,7 +215,7 @@ BRP_fnc_gesturePose={
             private _nameLower=toLower _name;
             private _end=_o getVariable ["BRP_gestureStart",BRP_time];
             private _u=((BRP_time-_end)/160) max 0 min 1;
-            if ((_nameLower find "reload">=0 || {_nameLower find "throw">=0}) && {_u<1} && {BRP_time>=_time} && {BRP_time-_time<400}) then {
+            if ((_nameLower find "reload">=0 || {[_name,_moves] call BRP_fnc_gestureIsThrow}) && {_u<1} && {BRP_time>=_time} && {BRP_time-_time<400}) then {
                 private _p=(_phase+(BRP_time-_time)/1000/(_duration max 0.001)*_rate) min 1;
                 private _w=_weight*(1-_u*_u*(3-2*_u));
                 _o switchGesture [_name,_p,_w,false];

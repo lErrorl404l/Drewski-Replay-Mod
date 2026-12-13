@@ -20,7 +20,7 @@ BRP_fnc_nativeShot={
     private _v=[((BRP_context get (_r select 2)) select 3) select 0] call BRP_fnc_payload;
     if (count _r>=12) then {_muzzle=_r select 9;_mode=_r select 8} else {if (count _v>14) then {_muzzle=_v select 13; _mode=_v select 14;}};
     private _gesture=toLower (_v param [24,""]);
-    if (_gesture find "reload">=0 || {_gesture find "throw">=0}) exitWith {false};
+    if (_gesture find "reload">=0 || {[_gesture] call BRP_fnc_gestureIsThrow}) exitWith {false};
     private _before=_o getVariable ["BRP_nativeShots",0];
     _o setVariable ["BRP_shotFrame",diag_frameNo];
     _o enableAI "FIREWEAPON";
