@@ -48,8 +48,9 @@ BRP_fnc_phaseCurve={
 // A clip's loop flag and duration come from the loaded config first. A replay
 // recorded with a mod can name a state the viewer's config does not hold, so
 // the capture's recorded move table is the second source and the fixed 1000 s
-// non-looping default is the third. The config number is the playback speed in
-// cycles per second, so the phase duration is its reciprocal. Zero (a state in
+// non-looping default is the third. The state's speed is a playback rate in
+// cycles per second, so the phase duration is 1/speed. A negative speed is
+// seconds per cycle, so its magnitude is the duration. Zero (a state in
 // neither source) gives 1/(0 max 0.001)=1000 s: arbitrary, but finite and
 // crash-free, and it is the value the replay shipped with. 1e9 and above is the
 // engine's static sentinel, not a speed, so it also falls to that default.
@@ -69,13 +70,22 @@ BRP_fnc_clipMeta={
         // A recorded row is [name,file,speed,looped]. A short or malformed row
         // falls to the default instead of raising.
         if ((_row isEqualType []) && {count _row>=4}) then {
-            _speed=_row param [2,0]; _loop=_row param [3,false]; _source="recorded";
+            // The speed is a divisor below, so the incoming type is tested first:
+            // a string in a malformed row falls to the default duration, not a
+            // type error.
+            private _recorded=_row param [2,0];
+            _speed=if (_recorded isEqualType 0) then {_recorded} else {0};
+            _loop=_row param [3,false]; _source="recorded";
         } else {
             _speed=0; _loop=false;
         };
     };
     private _found=_source;
-    private _sentinel=_speed>=1e9;
+    // The static sentinel is the engine's mark for a state that does not play. It
+    // shares the number 1e9 with the creation tombstone in actors.sqf and means
+    // something else, so each site names its own value.
+    private _staticSentinel=1e9;
+    private _sentinel=_speed>=_staticSentinel;
     if (_sentinel) then {_speed=0; _loop=false; _source="default";};
     private _duration=if (_speed<0) then {-_speed} else {1/(_speed max 0.001)};
     _meta=[_loop,_duration];
