@@ -212,7 +212,7 @@ command is documented there.
 | `audio.sqf:12-13` (4) | Audio files end `.wss`, `.ogg` or `.wav`. | No engine command completes or classifies a sound path. | Keep. |
 | `audio.sqf:31, 34, 39` (1,6) | Only `LandVehicle` and `Ship` have engine audio; 800 m and 1500 m radius; 8 voices; a duplicate class is a silent emitter. | `getSoundController` works on vehicles only and would not separate aircraft from ships. `isKindOf` is the engine query. | Keep. |
 | `speech.sqf:39, 42, 47` (6) | Speech carries 300 m; 32 tracked handles. | `playSound3D` and `say3D` take the distance as an argument. | Keep. |
-| `hud.sqf:9-10, 13-20` (6) | The HUD grid is 25 rows and 40 columns of `safeZone`, with five font tiers and a 4.9-unit band. | `safeZoneH` and `safeZoneW` are already the engine queries. | Keep. |
+| `hud.sqf:9-12, 19-24` (6) | The HUD grid is 25 rows and 40 columns of `safeZone`, with five font tiers for a side panel and a stated readable band. | `safeZoneH` and `safeZoneW` are already the engine queries. | Keep. |
 | `hud.sqf:84-129` (1) | Widget base classes are `RscText` and the rest. | `ctrlCreate` requires those engine classes by name. | Keep. |
 | `hud.sqf:191, 203-268` (6) | 0.045 click radius, a 3000 m label radius, a 50 m refresh, 200 labels, 0.032 stacking, 2 m and 0.8 m offsets, a 30 s dead label, the `RobotoCondensed` font. | `drawIcon3D` takes the font and style as arguments. The rest is layout. | Keep. |
 | `portrait.sqf:63, 68, 92-93` (1,2,6) | Models carry a `head` selection; `#lightpoint` exists; attenuation and intensity constants. | `selectionPosition` and `#lightpoint` are the engine interfaces. | Keep. |
