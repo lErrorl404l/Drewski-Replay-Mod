@@ -51,32 +51,47 @@ Reject-Link $keyDir
 if ($key) { Reject-Link $key }
 if ($key -and [IO.File]::Exists($key)) { Require-Hash $key $keyRow[0].sha256 }
 $description=Join-Path $mod 'mod.cpp'
-# PBO names from previous builds. They collide with the dr_*.pbo names, or the
-# pack is no longer shipped, so an upgrade moves them into a backup folder
-# instead of refusing or reinstalling them.
-$legacyNames=@('br103_goggles.pbo','dr364seats.pbo','dr_dr364seats.pbo','dr_portable.pbo')
+# PBO names from the previous compressed build. They collide with the dr_*.pbo
+# names, so an upgrade moves them into a backup folder instead of refusing.
+$legacyNames=@('br103_goggles.pbo','dr364seats.pbo','dr_portable.pbo')
 $legacyKey=Join-Path $keyDir 'DrewskiReplayMod2026.bikey'
+$known=@($manifest | ForEach-Object { ($_.path -replace '\\','/') })
 $missing=@()
 if ([IO.Directory]::Exists($mod)) {
     Reject-Link $description
     $addonDir=Join-Path $mod 'addons'
     $legacy=@()
+    $retired=@()
     if ([IO.Directory]::Exists($addonDir)) {
         foreach ($name in $legacyNames) {
             $pattern=[regex]::Escape($name)
             $legacy+=@(Get-ChildItem -LiteralPath $addonDir -File -Filter "$name*" |
                 Where-Object { $_.Name -eq $name -or $_.Name -match "^$pattern\..*\.bisign$" })
         }
+        # Reconcile the addons folder with the manifest. A dr_*.pbo that the
+        # manifest does not name is an addon this release no longer ships, so a
+        # deleted addon stops loading after the upgrade.
+        foreach ($file in (Get-ChildItem -LiteralPath $addonDir -File -Filter 'dr_*.pbo')) {
+            if ("addons/$($file.Name)" -in $known) { continue }
+            $retired+=$file
+            $pattern=[regex]::Escape($file.Name)
+            $retired+=@(Get-ChildItem -LiteralPath $addonDir -File |
+                Where-Object { $_.Name -match "^$pattern\..*\.bisign$" })
+        }
     }
-    if ($legacy.Count -gt 0 -or [IO.File]::Exists($legacyKey)) {
+    if ($legacy.Count -gt 0 -or $retired.Count -gt 0 -or [IO.File]::Exists($legacyKey)) {
         $stamp=Get-Date -Format 'yyyyMMdd-HHmmss'
         $backup=Join-Path $mod ".drewski-replay-backup-$stamp"
         $suffix=2
         while ([IO.Directory]::Exists($backup)) { $backup=Join-Path $mod ".drewski-replay-backup-$stamp-$suffix"; $suffix++ }
-        if ($legacy.Count -gt 0) {
+        $moved=@($legacy)+@($retired)
+        if ($moved.Count -gt 0) {
             $backupAddons=Join-Path $backup 'addons'
             [void][IO.Directory]::CreateDirectory($backupAddons)
-            foreach ($file in $legacy) { [IO.File]::Move($file.FullName,(Join-Path $backupAddons $file.Name)) }
+            foreach ($file in $moved) {
+                [IO.File]::Move($file.FullName,(Join-Path $backupAddons $file.Name))
+                Write-Output "Moved $($file.Name) to $backup"
+            }
         }
         if ([IO.File]::Exists($legacyKey)) {
             $backupKeys=Join-Path $backup 'keys'
@@ -89,7 +104,6 @@ if ([IO.Directory]::Exists($mod)) {
         $target=Join-Path $mod $row.path
         if ([IO.File]::Exists($target)) { Require-Hash $target $row.sha256 } else { $missing+=$row.path }
     }
-    $known = @($manifest | ForEach-Object { ($_.path -replace '\\','/') })
     if ([IO.Directory]::Exists($addonDir)) {
         foreach ($addon in (Get-ChildItem -LiteralPath $addonDir -File -Filter '*.pbo')) {
             if ("addons/$($addon.Name)" -notin $known) { throw "Existing viewer also loads $($addon.Name). Move the old mod folder before installing this one." }
