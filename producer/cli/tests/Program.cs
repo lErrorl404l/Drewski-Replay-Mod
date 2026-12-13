@@ -62,6 +62,8 @@ namespace Bellum.Cli.Tests {
                 Case("gait bands fall back on too few moving samples",delegate { GaitFallbackFew(); });
                 Case("gait bands ignore a standing recording",delegate { GaitFallbackStill(); });
                 Case("gait bands keep a ladder on one flat speed",delegate { GaitFlatKeepsLadder(); });
+                Case("gait bands hold the rate window open on coincident paces",delegate { GaitCoincidentKeepsWindow(); });
+                Case("gait bands fill an unrecorded gait from its neighbours",delegate { GaitMissingMiddleKeepsLadder(); });
             } finally {
                 string full=Path.GetFullPath(area);
                 string parent=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
@@ -132,6 +134,33 @@ namespace Bellum.Cli.Tests {
             Check((bool)bands[0],"one flat speed was refused");
             for (int i=2;i<=5;i++) Check((double)bands[i]>(double)bands[i-1],"the flat ladder is not ordered");
             Check((int)bands[6]==400,"the flat recording's count was not reported");
+        }
+
+        // A pace recording where the walk and run medians nearly coincide is the
+        // case that collapsed the rate window to 0.02 m/s. The split stays on the
+        // recorded midpoint and the window must hold the 0.5 m/s floor, so the
+        // walk clip's rate ramp is not 107 times steeper than the fallback's.
+        static void GaitCoincidentKeepsWindow() {
+            object[] bands=GaitBands.Derive(GaitSamples(1.2,1.6,400),GaitSamples(1.3,1.5,400),GaitSamples(4.8,5.3,400));
+            Check((bool)bands[0],"a coincident recording was refused");
+            double window=(double)bands[3]-(double)bands[1];
+            Check(Math.Abs(window-0.5)<0.001,"the walk rate window is "+(window.ToString(System.Globalization.CultureInfo.InvariantCulture))+" m/s, not the 0.5 floor");
+            Check(Math.Abs((double)bands[2]-1.4)<0.02,"the walk/run split left the recorded midpoint");
+            double lope=(double)bands[5]-(double)bands[3];
+            Check(lope>=0.25,"the run/sprint window is "+lope.ToString(System.Globalization.CultureInfo.InvariantCulture)+" m/s");
+            for (int i=2;i<=5;i++) Check((double)bands[i]>=(double)bands[i-1]+0.25,"an adjacent boundary pair is closer than 0.25 m/s");
+        }
+
+        // A recording that never named the run gait left its pace at zero, which
+        // put the run/sprint split at half the sprint pace and made the walk band
+        // 0.01 m/s wide. The unrecorded gait now takes the midpoint of the paces
+        // recorded on either side of it.
+        static void GaitMissingMiddleKeepsLadder() {
+            object[] bands=GaitBands.Derive(GaitSamples(1.2,1.6,400),new List<double>(),GaitSamples(4.8,5.3,400));
+            Check((bool)bands[0],"a recording with no run gait was refused");
+            Check(Math.Abs((double)bands[1]-1.4)<0.02,"the walk edge is not the recorded walk median");
+            Check((double)bands[3]>3.0 && (double)bands[3]<3.4,"the unrecorded run pace is not the neighbour midpoint");
+            for (int i=2;i<=5;i++) Check((double)bands[i]>=(double)bands[i-1]+0.25,"an adjacent boundary pair is closer than 0.25 m/s");
         }
 
         static void Case(string name,Action body) {
