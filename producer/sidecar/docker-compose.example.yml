@@ -46,9 +46,10 @@ services:
       - ./exports:/exports
       - ./state:/state
       # A client installation, or just its animation archive. The mount needs
-      # an installation that holds Addons/anims_f_data.pbo. On a server package
-      # that folder is named addons in lower case, the lookup matches the case,
-      # so the same archive parses. The container path keeps its capital A.
+      # an installation that holds Addons/anims_f_data.pbo. The Linux server
+      # package names that folder addons in lower case. The Windows client and
+      # server use Addons. The lookup matches the case, so every package
+      # parses. The container path keeps its capital A.
       - "/path/to/Arma 3/Addons/anims_f_data.pbo:/game/Addons/anims_f_data.pbo:ro"
     command:
       - --log

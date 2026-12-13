@@ -14,9 +14,10 @@ nothing is written into the game installation.
 | `/state` | State file with the log offset and published hashes |
 | `/game` (read-only) | A client installation, or just `Addons/anims_f_data.pbo` |
 
-The bake needs an installation that holds `Addons/anims_f_data.pbo`. A server
-package names that folder `addons` in lower case. The lookup matches the case,
-so the same archive parses. Mount one file:
+The bake needs an installation that holds `Addons/anims_f_data.pbo`. The Linux
+server package names that folder `addons` in lower case. The Windows client and
+server use `Addons`. The lookup matches the case, so every package parses.
+Mount one file:
 
 ```
 -v "/path/to/Arma 3/Addons/anims_f_data.pbo:/game/Addons/anims_f_data.pbo:ro"
