@@ -2,6 +2,15 @@ const C=require('./pose-codec.cjs'),{pbo}=require('./formats.cjs');
 const game=require('./game-data.cjs').animationsFile(process.env.BELLUM_POSE_GAME);
 const archive=pbo(game).files,decoded=new WeakMap();
 let warnedAxis=false;
+// The replay's rule at animation.sqf: the engine's 1e9 mark means a state that
+// does not play, and a zero or absent speed means no rate at all, so both give
+// the 1000 s default duration. Kept here as one function so the bake and the
+// replay cannot disagree at those two boundaries.
+const STATIC_SPEED_MARK=1e9;
+function durationOf(speed){
+ if(typeof speed!=='number'||!Number.isFinite(speed)||speed>=STATIC_SPEED_MARK)speed=0;
+ return speed<0?-speed:1/Math.max(speed,0.001);
+}
 // A state's file, speed and loop flag come from the recorded move table alone.
 // The state's speed is a playback rate in cycles per second, so the phase
 // duration is 1/speed. A negative speed is seconds per cycle, so its magnitude
@@ -14,7 +23,7 @@ function clip(table,name){
  const attrs=table.get(name)||{};
  const file=(attrs.file||'').toLowerCase().replaceAll('\\','/').replace(/^a3\/anims_f\/data\//,'');
  const bytes=archive.get(file);let result;
- if(bytes?.subarray(0,4).toString()==='BMTR'){try{result={...C.decode(bytes),duration:attrs.speed<0?-attrs.speed:1/attrs.speed,loop:!!attrs.looped};}catch(e){console.warn('Using original playback for '+name+': '+e.message);}}
+ if(bytes?.subarray(0,4).toString()==='BMTR'){try{result={...C.decode(bytes),duration:durationOf(attrs.speed),loop:!!attrs.looped};}catch(e){console.warn('Using original playback for '+name+': '+e.message);}}
  cache.set(name,result);return result;
 }
 // The aim axis needs one decoded clip. Prefer the standing rifle idle, and take

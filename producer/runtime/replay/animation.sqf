@@ -62,25 +62,32 @@ BRP_fnc_clipMeta={
     private _cfg=configFile >> _cfgRoot >> "States" >> _clip;
     private _loop=getNumber (_cfg >> "looped")>0;
     private _speed=getNumber (_cfg >> "speed");
-    private _source="config";
+    private _source="config"; private _found="config";
     if !(isClass _cfg) then {
         private _table=(missionNamespace getVariable ["BRP_moveDefs",createHashMap]) getOrDefault [toLower _cfgRoot,createHashMap];
         private _row=_table getOrDefault [toLower _clip,[]];
-        _source="default";
+        _source="default"; _found="default";
         // A recorded row is [name,file,speed,looped]. A short or malformed row
-        // falls to the default instead of raising.
+        // falls to the default instead of raising. A present row still means the
+        // capture named the state, so found stays "recorded" even when a value
+        // in it is rejected.
         if ((_row isEqualType []) && {count _row>=4}) then {
-            // The speed is a divisor below, so the incoming type is tested first:
-            // a string in a malformed row falls to the default duration, not a
-            // type error.
+            _found="recorded";
             private _recorded=_row param [2,0];
-            _speed=if (_recorded isEqualType 0) then {_recorded} else {0};
-            _loop=_row param [3,false]; _source="recorded";
+            private _recordedLoop=_row param [3,false];
+            // The speed is a divisor below and the loop flag drives an `if`, so
+            // both are type-tested: a value of the wrong type falls to the
+            // default duration and no loop instead of raising, and source says
+            // "default" because the row supplied no usable speed.
+            if ((_recorded isEqualType 0) && {_recordedLoop isEqualType false}) then {
+                _speed=_recorded; _loop=_recordedLoop; _source="recorded";
+            } else {
+                _speed=0; _loop=false;
+            };
         } else {
             _speed=0; _loop=false;
         };
     };
-    private _found=_source;
     // The static sentinel is the engine's mark for a state that does not play. It
     // shares the number 1e9 with the creation tombstone in actors.sqf and means
     // something else, so each site names its own value.
