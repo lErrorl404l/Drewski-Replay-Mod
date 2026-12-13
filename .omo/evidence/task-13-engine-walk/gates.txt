@@ -1,19 +1,21 @@
-# Gates for PR 116, run 2026-12-13T08:15Z
+# Gates for PR 116, run 2026-12-13T08:16Z to 08:18Z
 
-Gated HEAD: `a2f574e` (`viewer: keep the default clip constant`).
-Every command below ran in `/ext/Development/wt-engine-walk-13-bake` on that
-commit. This file is committed on top of it, so the only later change is this
-evidence folder.
+Gated tree: the tree of the commit that adds this file, without
+`.omo/evidence/task-13-engine-walk/`. That commit, `bake: declare the aim
+warning and test the refusal`, carried the code and test under test in its
+working tree when the commands below ran. Its SHA is stated in the PR body, so
+the commit itself does not have to be amended to record it.
 
-Commits under test, all signed (`%G?` = `G`):
+The commits before it, all signed (`%G?` = `G`):
 
 ```
-72fb216 bake: take the move table from the capture
-39765e4 docs: record the task 13 evidence link
-c4b4ca8 bake: stop a capture with no move table
-68825c4 test: give the decode fixture a move table
-1333634 test: run the reader on a mod-state page
-a2f574e viewer: keep the default clip constant
+546a420 bake: take the move table from the capture
+118cd10 docs: record the task 13 evidence link
+5a574a5 bake: stop a capture with no move table
+7688af2 test: give the decode fixture a move table
+5043e8a test: run the reader on a mod-state page
+3b7037b viewer: keep the default clip constant
+b8afaae docs: record the task 13 gate run
 ```
 
 ## node validation/check-runtime-sqf.cjs
@@ -25,6 +27,7 @@ Result: PASS (0 unlisted errors, 0 accepted)
 ## node producer/tests/cli.cjs
 
 ```
+PASS: a capture with no move table is refused with exit 4 and writes no replay PBO.
 PASS: record installs the payload, packs the mission, is idempotent and refuses a customized file.
 PASS: record reads a packed mission, refuses a missing or different payload, and copies with --local.
 PASS: convert and record write beside the input when --out is absent.
@@ -32,6 +35,9 @@ PASS: a taken default target moves to recorded, and two taken targets ask for --
 PASS: an unwritable input folder falls back to ./replays and says so.
 PASS: CLI parity suite complete.
 ```
+
+The refusal case builds a log from the synthetic fixture with every `moveTable`
+and `moveState` row removed, then asserts exit 4, the message, and no `.pbo`.
 
 ## node producer/tests/decode.cjs --engine pwsh
 
@@ -75,7 +81,11 @@ Payload digest: 4d98b4eaddd893cbbca2ba86515fb07ead9f4958f5afba97b7cbd42f4aff6769
 PASS: preview list, install, payload bytes, idempotent reinstall, no backslash paths, case-fold refusal, customized file protection, redirected folder refusal, upgrade hashes current.
 ```
 
-## node recorder/tests/check-capture.cjs (retail fixture pair)
+## node recorder/tests/check-capture.cjs (retail fixture RPT only)
+
+Only the RPT was passed, so the page check reports that it was skipped and the
+page fields are empty by design. The three-argument form with an exported PBO
+was covered in the task 12 gate (`runs/rhs/check-capture.txt`).
 
 ```
 Move page check skipped: no exported replay PBO was given.
@@ -95,7 +105,7 @@ SHA-256: ecfdb87d3e97de13a487ab33eda1afb1c29a4c27c5b54ba838e7790c45df08fb
 `addons/dr_dr_portable.pbo` is `ffd4faa2…`, the value on `origin/integration`.
 The viewer default clip did not change, so the manifest is unchanged from base.
 
-## node viewer/tests/compare-viewer.cjs (fresh legacy build from the same HEAD)
+## node viewer/tests/compare-viewer.cjs (fresh legacy build from the same tree)
 
 ```
 br103_goggles: prefix=dr\addons\br103_goggles members=1 classes=7 keys=0
@@ -109,7 +119,7 @@ The HEMTT output matches the legacy viewer build.
 install-preview: 28 checks pass
 ```
 
-## pwsh -File validation/Test-MoveReader.ps1
+## pwsh -File validation/Test-MoveReader.ps1 (run 08:17:50)
 
 ```
 "PROBE|m367|rows=2|id=0|moves=1"
@@ -123,7 +133,7 @@ PASS: M367, M366, the unpacked MT1 page, an unknown tag and a page naming a mod 
 exit 0
 ```
 
-Full output: `reader-probe.log` beside this file.
+Full output, with its own timestamps, is `reader-probe.log` beside this file.
 
 ## A capture with no move table
 
@@ -136,7 +146,7 @@ Round 1 failed the check or the pack. Read the message above and correct the cau
 exit 4
 ```
 
-No replay PBO was written.
+No replay PBO was written. The same path is now covered by the CLI suite.
 
 ## Acceptance checks
 
@@ -148,4 +158,4 @@ grep -rn "motion-config" --include=*.cjs .       -> 0 lines
 ## Mod state and vanilla delta
 
 `mod-state.md` (capture, page, reader log, empty-table behaviour) and
-`vanilla-delta.md` (receipts and the comparison command) beside this file.
+`vanilla-delta.md` (base commit, build and convert commands, receipts).

@@ -1,6 +1,7 @@
 const C=require('./pose-codec.cjs'),{pbo}=require('./formats.cjs');
 const game=require('./game-data.cjs').animationsFile(process.env.BELLUM_POSE_GAME);
 const archive=pbo(game).files,decoded=new WeakMap();
+let warnedAxis=false;
 // A state's file, speed and loop flag come from the recorded move table alone.
 // A state the capture did not name has no row and cannot be baked.
 function clip(table,name){

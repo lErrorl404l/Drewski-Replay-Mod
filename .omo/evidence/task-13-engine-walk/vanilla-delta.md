@@ -3,19 +3,26 @@
 The retail fixture pair (`server-m367.rpt` and `smoke-m367.aar.gz` from
 `/home/matt/.omo/evidence/task-fixture-engine-walk/`) converted twice:
 
-- **baseline**: worktree at `9e91e49`, which still reads
-  `producer/bake/lib/motion-config.json`, with its own `scripts/publish-cli.ps1`
-  build. Receipt: `receipts/baseline.json`.
-- **recorded table**: this branch, same build. Receipt:
-  `receipts/recorded-table.json`.
+- **baseline**: base commit `9e91e49`, which still reads
+  `producer/bake/lib/motion-config.json`. Receipt: `receipts/baseline.json`.
+- **recorded table**: this branch (`b8afaae` or later on
+  `bake/move-table-from-capture`). Receipt: `receipts/recorded-table.json`.
 
-Both runs used the same command:
+Both trees were built and converted with these exact commands, run in a
+worktree of that commit:
 
 ```
+pwsh -NoProfile -File scripts/publish-cli.ps1 -Runtime linux-x64
 producer/cli/bin/linux-x64/drewski-replay convert \
   --input /home/matt/.omo/evidence/task-fixture-engine-walk/server-m367.rpt \
-  --out <output folder> --game "/ext/SteamLibrary/steamapps/common/Arma 3"
+  --out /tmp/opencode/ew13-base-retail --game "/ext/SteamLibrary/steamapps/common/Arma 3"
 ```
+
+The baseline used `git worktree add -b base/ew13-baseline2 /ext/Development/wt-ew13-base 9e91e49`.
+That worktree and its output folder were removed after the receipts were
+copied here, so the receipt is reproduced by repeating those three commands.
+The recorded-table run used the output folder `/tmp/opencode/ew13-new-retail`
+and the same build command in this worktree.
 
 ## Receipts
 

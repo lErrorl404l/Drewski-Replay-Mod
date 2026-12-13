@@ -5,12 +5,13 @@
   "pr": "https://github.com/lErrorl404l/Drewski-Replay-Mod/pull/116",
   "base": "origin/integration 9e91e49",
   "commits": [
-    "72fb216 bake: take the move table from the capture",
-    "39765e4 docs: record the task 13 evidence link",
-    "c4b4ca8 bake: stop a capture with no move table",
-    "68825c4 test: give the decode fixture a move table",
-    "1333634 test: run the reader on a mod-state page",
-    "a2f574e viewer: keep the default clip constant"
+    "546a420 bake: take the move table from the capture",
+    "118cd10 docs: record the task 13 evidence link",
+    "5a574a5 bake: stop a capture with no move table",
+    "7688af2 test: give the decode fixture a move table",
+    "5043e8a test: run the reader on a mod-state page",
+    "3b7037b viewer: keep the default clip constant",
+    "b8afaae docs: record the task 13 gate run"
   ],
   "evidence": {
     "gates": ".omo/evidence/task-13-engine-walk/gates.txt",
@@ -37,7 +38,8 @@
     "exit_code": 4,
     "later_line": "Round 1 failed the check or the pack. Read the message above and correct the cause.",
     "fixture": "/home/matt/.omo/evidence/task-fixture-engine-walk/server-fresh.rpt (predates the move table)",
-    "documented": "docs/Using the toolkit.md, the What convert does list"
+    "documented": "docs/Using the toolkit.md, the What convert does list",
+    "test": "producer/tests/cli.cjs, function emptyMoveTable: a log with every moveTable and moveState row removed, asserting exit 4, the message and no .pbo"
   },
   "mod_state": {
     "capture": "fresh dedicated-server run of recorder/tests/RecorderSmoke.VR with -mod=\"@cba_a3;@rhsusf\", build 2.22.154089, 6,339 archive records",
@@ -61,8 +63,16 @@
     "fixture": "/home/matt/.omo/evidence/task-fixture-engine-walk/server-m367.rpt + smoke-m367.aar.gz",
     "baseline": "worktree at 9e91e49 with its own publish-cli build, receipt receipts/baseline.json",
     "recorded_table": "this branch, receipt receipts/recorded-table.json",
-    "bytes": {"baseline": 228534, "recorded_table": 228330},
-    "identical": ["actor schedule", "page move-state table (9 rows)", "correction state list", "definition count (7)"],
+    "bytes": {
+      "baseline": 228534,
+      "recorded_table": 228330
+    },
+    "identical": [
+      "actor schedule",
+      "page move-state table (9 rows)",
+      "correction state list",
+      "definition count (7)"
+    ],
     "only_difference": "the loop flag on four definitions the snapshot left unset, for example amovpercmwlkslowwrfldf_ver2",
     "command": "vanilla-delta.md records the convert commands and the node comparison"
   },
@@ -78,11 +88,12 @@
   "aim_warning": {
     "condition": "the recorded table names no decodable idle state",
     "text": "Aim correction skipped: the recorded move table names no decodable idle state (amovpercmstpsraswrfldnon or the first recorded state).",
-    "cadence": "once per bake process"
+    "cadence": "once per bake process",
+    "declared": "warnedAxis is a declared module local in producer/bake/lib/gaze.cjs"
   },
   "index_gate": "producer/bake/bake.cjs builds one Map of native name to index. gaze.cjs gates on Map.has and bake reads Map.get, so a name outside the list is skipped in one place and cannot name DR365N-1.",
   "gates": {
-    "head": "a2f574e, 2026-12-13T08:15Z",
+    "head": "the commit that adds the evidence folder, tree gated 2026-12-13T08:16Z to 08:18Z",
     "result": "all pass",
     "detail": ".omo/evidence/task-13-engine-walk/gates.txt"
   },
