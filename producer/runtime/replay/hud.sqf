@@ -3,33 +3,90 @@
 // which is why vanilla fills the screen with h = safeZoneH. A size that is a
 // fraction of the safe zone therefore carries the factor: one grid unit is
 // safeZoneH/25 in height and safeZoneW/40 in width.
-// Measured at safeZoneH 1.176 in a 768-tall window: band 7.2 units draws 217 px
-// (0.283 of the window, stated 0.288); the same band without the factor draws
-// 190 px (0.247), so the factor is required, not a double count.
+// Measured at safeZoneH 1.176 in a 768-tall window: a 7.2-unit block draws
+// 217 px (0.283 of the window, stated 0.288); the same block without the factor
+// draws 190 px (0.247), so the factor is required, not a double count.
 BRP_gridH = safeZoneH/25;
 BRP_gridW = safeZoneW/40;
 // A future user-tunable interface size would replace these five tiers, read
 // once here. Nothing else in the layout carries a size of its own.
-BRP_fontTimecode = 0.58;   // band timecode and title
-BRP_fontBody = 0.46;       // band body rows and buttons
+BRP_fontTimecode = 0.58;   // status clock
+BRP_fontBody = 0.46;       // the scrubber's visible range
 BRP_fontHeading = 0.52;    // panel headings
-BRP_fontPanel = 0.7;      // side panel rows and buttons
-BRP_fontGuide = 0.6;      // control guide, 18 rows in one column
-// The band is anchored to a fixed bottom line and measured in grid units, so it
-// keeps its proportion at every interface size and cannot pass the safe zone.
-BRP_uiBandHeight = 4.9;
-// The safe zone the band was built from. A window resize, a new interface size
-// or a monitor with other scaling moves it, and the band is laid out again.
+BRP_fontPanel = 0.7;      // panel rows and buttons
+BRP_fontGuide = 0.6;      // control guide, wrapped in its panel
+// The HUD is a video player: a status panel on the left, a controls panel on
+// the right, and a scrubber in the gap between them along the bottom. A region
+// is stated in grid units, 40 columns across and 25 rows down, so it follows
+// the interface size and the resolution and never a pixel size.
+//
+// This table is the only place a region is placed. BRP_fnc_hudLayout reads it
+// and BRP_fnc_compactTimeline draws from the rectangles it returns.
+// Variant 0 is the side-by-side player. Variant 1 is chosen below 1.55, so a
+// 4:3 window stacks the two panels and gives them the width instead of
+// shrinking the type. 1.55 sits between 4:3 and 16:10, so a 16:10 window keeps
+// the side-by-side layout even when the safe zone border trims the ratio. Both
+// variants clear the menus bar at the top of the dialog and leave one row under
+// the scrubber.
+BRP_layoutStackBelow = 1.55;
+// Rows of the safe zone's 25: the height the scrubber keeps at every aspect.
+// The layout test weighs it, so any future edit to the table pays it here.
+BRP_layoutScrubberMin = 2.0;
+BRP_layoutTable = [
+    // variant, key, column, row, columns, rows
+    [0,"status",             0.8,  2.6, 11.0, 18.4],
+    [0,"controls",          28.2,  2.6, 11.0, 18.4],
+    [0,"scrubber",          12.6, 21.6, 14.8,  2.4],
+    [0,"statusCollapsed",    0.8,  2.6, 11.0,  2.2],
+    [0,"controlsCollapsed", 28.2,  2.6, 11.0,  2.2],
+    [1,"status",             0.8,  2.6, 38.4,  7.8],
+    [1,"controls",           0.8, 11.0, 38.4, 10.2],
+    [1,"scrubber",           0.8, 21.6, 38.4,  2.4],
+    [1,"statusCollapsed",    0.8,  2.6, 38.4,  2.2],
+    [1,"controlsCollapsed",  0.8, 11.0, 38.4,  2.2]
+];
+// The rectangles are grid units, so the caller states the safe zone and the
+// window's aspect, and gets the three regions plus the two collapsed variants
+// back, one set per variant.
+// The safe zone cannot state the aspect: its two numbers are the 4:3 view
+// port's units, so a 16:9 window reports them equal (measured 1.17655 by
+// 1.17642). The window's aspect is the only number that names the shape, so it
+// is the third argument. A caller that cannot state it gets the square case,
+// which stacks, because a squeezed player is worse than a tall one.
+BRP_fnc_hudLayout = {
+    params ["_w","_h",["_aspect",0]];
+    if (_aspect<=0) then {_aspect=_w/(_h max 0.001);};
+    private _stacked=_aspect<BRP_layoutStackBelow;
+    private _variant=[0,1] select _stacked;
+    private _rects=createHashMap;
+    {
+        if ((_x select 0)==_variant) then {
+            _rects set [_x select 1,[_x select 2,_x select 3,_x select 4,_x select 5]];
+        };
+    } forEach BRP_layoutTable;
+    _rects set ["stacked",_stacked];
+    _rects
+};
+// The rows a collapsed panel hides. Its heading stays, so the panel opens again
+// from either display.
+BRP_hudStatusBody=[101,103,122,123,124,125];
+BRP_hudControlsBody=[110,111,112,113,114,115,116,117,118,119,120,127];
+// A collapsed panel is a session choice. It is a global, so it survives the
+// dialog closing and the layout being rebuilt.
+if (isNil "BRP_statusCollapsed") then {BRP_statusCollapsed=false;};
+if (isNil "BRP_controlsCollapsed") then {BRP_controlsCollapsed=false;};
+// The safe zone the HUD was built from. A window resize, a new interface size
+// or a monitor with other scaling moves it, and the layout is rebuilt.
 BRP_uiSafeZone=[safeZoneW,safeZoneH];
-diag_log format ["Drewski Replay Mod interface: safeZone=%1x%2 grid=%3 band=%4 of the window (space height=%5)",safeZoneW,safeZoneH,BRP_gridH,BRP_uiBandHeight*BRP_gridH,safeZoneH];
+diag_log format ["Drewski Replay Mod interface: safeZone=%1x%2 grid=%3x%4",safeZoneW,safeZoneH,BRP_gridW,BRP_gridH];
 BRP_fnc_uiFollowSafeZone = {
     private _now=[safeZoneW,safeZoneH];
     if (_now isEqualTo BRP_uiSafeZone) exitWith {};
     private _was=BRP_uiSafeZone;
     BRP_uiSafeZone=_now;
     BRP_gridH=safeZoneH/25; BRP_gridW=safeZoneW/40;
-    // The band is committed from its table, so it is laid out again in place.
-    // The controls dialog creates its panels once, at open time, so it is
+    // The regions are committed from the table, so they are laid out again in
+    // place. The controls dialog creates its panels once, at open time, so it is
     // rebuilt; the selection, the search text and the roster scroll are globals
     // and survive the rebuild.
     private _overlay=uiNamespace getVariable ["BRP_overlay",displayNull];
@@ -38,7 +95,7 @@ BRP_fnc_uiFollowSafeZone = {
         closeDialog 0; BRP_cursor=false;
         [] spawn {if (BRP_hud) then {call BRP_fnc_openControls;};};
     };
-    diag_log format ["Drewski Replay Mod interface: safeZone %1x%2 -> %3x%4 grid=%5 band=%6 of the window",_was select 0,_was select 1,safeZoneW,safeZoneH,BRP_gridH,BRP_uiBandHeight*BRP_gridH];
+    diag_log format ["Drewski Replay Mod interface: safeZone %1x%2 -> %3x%4 grid=%5x%6",_was select 0,_was select 1,safeZoneW,safeZoneH,BRP_gridW,BRP_gridH];
 };
 
 BRP_fnc_clock = {
@@ -52,6 +109,10 @@ BRP_fnc_visibility = {
     cameraEffectEnableHUD BRP_hud;
     private _overlay=uiNamespace getVariable ["BRP_overlay",displayNull];
     if (!isNull _overlay) then {{if (ctrlIDC _x!=121) then {_x ctrlShow (BRP_hud && {!BRP_cursor});};} forEach allControls _overlay;};
+    // The HUD switch and the collapse switch are independent, so a collapsed
+    // panel stays folded when the HUD comes back, and the panel that was
+    // collapsed while the dialog was open folds here on the way out.
+    if (!isNull _overlay && {BRP_hud && {!BRP_cursor}}) then {[_overlay,false] call BRP_fnc_compactTimeline;};
     call BRP_fnc_pausedState;
 };
 BRP_fnc_zoomTimeline = {
@@ -69,20 +130,40 @@ BRP_fnc_uiHint = {
     if (isNull _d) exitWith {};
     private _c=_d displayCtrl 104;
     if (isNull _c) exitWith {};
-    _c ctrlSetText _text;
+    _c ctrlSetStructuredText parseText format ["<t color='#E6C280'>%1</t>",_text];
     [_c] spawn {
         params ["_c"];
         sleep 2;
-        if (!isNull _c) then {_c ctrlSetText (call BRP_fnc_hintText);};
+        if (!isNull _c) then {_c ctrlSetStructuredText parseText format ["<t color='#E6C280'>%1</t>",call BRP_fnc_hintText];};
     };
 };
 BRP_fnc_buildHud = {
     params ["_display","_interactive"];
-    // Every band position and font belongs to BRP_fnc_compactTimeline, which
-    // owns the band in grid units, so this function creates the controls and
-    // sets their text and colour only.
+    // Every position and font belongs to BRP_fnc_compactTimeline, which draws
+    // from the rectangles BRP_fnc_hudLayout returns, so this function creates
+    // the controls and sets their text and colour only.
     private _bg=_display ctrlCreate ["RscText",100]; _bg ctrlSetBackgroundColor [0.015,0.025,0.032,0.9];
+    private _bgControls=_display ctrlCreate ["RscText",108]; _bgControls ctrlSetBackgroundColor [0.015,0.025,0.032,0.9];
+    private _bgScrubber=_display ctrlCreate ["RscText",109]; _bgScrubber ctrlSetBackgroundColor [0.015,0.025,0.032,0.9];
+    // Each heading is its panel's collapse switch, so the panel is opened and
+    // closed from the same row that names it. The clean view has no mouse, so
+    // there the heading is plain text.
+    private _statusHead=_display ctrlCreate [["RscText","RscButton"] select _interactive,106];
+    _statusHead ctrlSetText "DREWSKI REPLAY MOD  -"; _statusHead ctrlSetTextColor [0.7,0.88,0.89,1];
+    private _controlsHead=_display ctrlCreate [["RscText","RscButton"] select _interactive,107];
+    _controlsHead ctrlSetText "CONTROLS  -"; _controlsHead ctrlSetTextColor [0.7,0.88,0.89,1];
+    if (_interactive) then {
+        _statusHead ctrlSetTooltip "Collapse or expand the status panel. The state lasts for this replay.";
+        _statusHead ctrlAddEventHandler ["ButtonClick",{[ctrlParent (_this select 0),"status"] call BRP_fnc_togglePanel;}];
+        _controlsHead ctrlSetTooltip "Collapse or expand the controls panel. The state lasts for this replay.";
+        _controlsHead ctrlAddEventHandler ["ButtonClick",{[ctrlParent (_this select 0),"controls"] call BRP_fnc_togglePanel;}];
+    };
     private _title=_display ctrlCreate ["RscText",101]; _title ctrlSetTextColor [0.7,0.88,0.89,1];
+    private _rate=_display ctrlCreate ["RscText",122]; _rate ctrlSetTextColor [0.7,0.88,0.89,1];
+    private _chunk=_display ctrlCreate ["RscText",123]; _chunk ctrlSetTextColor [0.7,0.88,0.89,1];
+    private _actors=_display ctrlCreate ["RscText",124]; _actors ctrlSetTextColor [0.7,0.88,0.89,1];
+    private _revision=_display ctrlCreate ["RscText",125]; _revision ctrlSetTextColor [0.5,0.65,0.68,1];
+    private _camera=_display ctrlCreate ["RscStructuredText",127];
     private _bar=_display ctrlCreate [["RscProgress", "RscXSliderH"] select (_interactive),102];
     if (_interactive) then {
         _bar ctrlAddEventHandler ["SliderPosChanged",{if (!(missionNamespace getVariable ["BRP_syncSlider",false])) then {[_this select 1] call BRP_fnc_seek;};}];
@@ -90,7 +171,10 @@ BRP_fnc_buildHud = {
     };
     private _range=_display ctrlCreate ["RscText",105]; _range ctrlSetTextColor [0.5,0.65,0.68,1];
     _bar ctrlSetTooltip "Drag to move through the replay. The mouse wheel zooms the timeline around the playhead.";
-    private _help=_display ctrlCreate ["RscText",103]; _help ctrlSetTextColor [0.65,0.72,0.76,1]; _help ctrlSetText "Tab menus | H opens the controls guide.";
+    // The guide is a paragraph in the panel, so it wraps. A single line of text
+    // in a narrow panel would run past the edge.
+    private _help=_display ctrlCreate ["RscStructuredText",103];
+    _help ctrlSetStructuredText parseText "<t color='#A6B8C2'>Tab menus | H opens the controls guide.</t>";
     private _paused=_display ctrlCreate ["RscStructuredText",121]; _paused ctrlSetBackgroundColor [0.015,0.025,0.032,0.75]; _paused ctrlSetStructuredText parseText "<t align='center' shadow='2' size='2.6' color='#FFFFFF'>PAUSED</t>"; _paused ctrlCommit 0;
     if (_interactive) then {
         {
@@ -113,8 +197,8 @@ BRP_fnc_buildHud = {
             ["Hide [H]",{BRP_hud=false; closeDialog 0; call BRP_fnc_visibility;}]
         ];
     } else {
-        private _hint=_display ctrlCreate ["RscText",104];
-        _hint ctrlSetText (call BRP_fnc_hintText); _hint ctrlSetTextColor [0.9,0.76,0.5,1];
+        private _hint=_display ctrlCreate ["RscStructuredText",104];
+        _hint ctrlSetStructuredText parseText format ["<t color='#E6C280'>%1</t>",call BRP_fnc_hintText];
     };
     if (_interactive) then {
         private _smoothing=_display ctrlCreate ["RscCombo",117];
@@ -174,12 +258,35 @@ BRP_fnc_hudFrame = {
     if (DRC_mode=="vehicle") then {_cameraLabel=DRC_label};
     if (DRC_mode in ["walk","gun"]) then {private _value=[([DRC_gunSpeed,DRC_walkSpeed] select (DRC_mode=="walk")),BRP_fovTarget,BRP_acceleration,BRP_smoothing] select (BRP_wheelMode-1);_cameraLabel=format ["%1  |  Wheel %2: %3 %4",DRC_label,BRP_wheelMode,_mode,_value toFixed 2];if (DRC_mode=="walk") then {_cameraLabel=_cameraLabel+format ["  |  %1 m",DRC_height toFixed 2]}};
     if (DRC_mode=="helmet") then {_cameraLabel=format ["%1  |  FOV %2",DRC_label,BRP_fovTarget toFixed 2]};
-    (_d displayCtrl 101) ctrlSetText format ["Drewski Replay Mod   %1 / %2   |   %3  %4x   |   %5",[_cursor] call BRP_fnc_clock,[BRP_duration] call BRP_fnc_clock,if (BRP_seekTarget>=0) then {["SEEKING", "PREVIEW"] select (diag_tickTime<BRP_seekDeadline)} else {if (BRP_loading) then {"LOADING"} else {["PAUSED", "PLAY"] select (BRP_playing)}},BRP_rate,_cameraLabel + (missionNamespace getVariable ["DRM_pitchStatus",""])];
-    (_d displayCtrl 103) ctrlSetText ("F9 bullets | F10 grenades | " + (if (BRD_on || BRS_on) then {"N next shot | B hold or release | M free | H clean | Tab menus"} else {switch DRC_mode do {case "walk":{"WASD walk | Shift run | Q up Z down | C helmet | M free"}; case "helmet":{"C helmet | K shoulder | G gun | J vehicle | M free"}; case "free":{"WASD move | Q Z up down | G gun J vehicle K shoulder C helmet | RMB orbit"}; case "gun":{"WASD Q Z offset | Wheel 1 speed 2 FOV 3 move 4 look | G next | K shoulder | M free"}; default {"WASD Q Z offset | Mouse aim | Wheel lens | J next | G gun K shoulder C helmet | M free"}}}));
-    (_d displayCtrl 105) ctrlSetText format ["VISIBLE RANGE   %1  -  %2",[BRP_window select 0] call BRP_fnc_clock,[BRP_window select 1] call BRP_fnc_clock];
+    private _state=if (BRP_seekTarget>=0) then {["SEEKING", "PREVIEW"] select (diag_tickTime<BRP_seekDeadline)} else {if (BRP_loading) then {"LOADING"} else {["PAUSED", "PLAY"] select (BRP_playing)}};
+    private _text={params ["_id","_value"]; private _c=_d displayCtrl _id; if (!isNull _c) then {_c ctrlSetText _value;};};
+    private _rich={params ["_id","_value","_colour"]; private _c=_d displayCtrl _id; if (!isNull _c) then {_c ctrlSetStructuredText parseText format ["<t color='%1'>%2</t>",_colour,_value];};};
+    [101,format ["%1 / %2   %3",[_cursor] call BRP_fnc_clock,[BRP_duration] call BRP_fnc_clock,_state]] call _text;
+    [122,format ["RATE %1x",BRP_rate]] call _text;
+    [123,format ["CHUNK %1",BRP_chunk max 0]] call _text;
+    [124,format ["ACTORS %1",count BRP_context]] call _text;
+    // The revision the replay states. It is element 12 of the manifest, the one
+    // the exporter and the packer both read. version.sqf is read from disk by
+    // the exporter and packed into the mission, but no file compiles it, so a
+    // global from it is nil at run time and a label over it would print "any".
+    private _revision=(BRP_manifest param [11,""]);
+    private _revisionText=if (_revision isEqualType "" && {_revision!=""}) then {format ["REV %1",_revision]} else {""};
+    [125,_revisionText] call _text;
+    // The camera line and the guide wrap in the panel, and both are parsed only
+    // when their text changes, because the frame runs twenty times a second.
+    private _camera=_cameraLabel + (missionNamespace getVariable ["DRM_pitchStatus",""]);
+    if ((_d getVariable ["BRP_cameraText",""])!=_camera) then {
+        _d setVariable ["BRP_cameraText",_camera];
+        [127,_camera,"#B3E0E3"] call _rich;
+    };
+    private _guide=("F9 bullets | F10 grenades | " + (if (BRD_on || BRS_on) then {"N next shot | B hold or release | M free | H clean | Tab menus"} else {switch DRC_mode do {case "walk":{"WASD walk | Shift run | Q up Z down | C helmet | M free"}; case "helmet":{"C helmet | K shoulder | G gun | J vehicle | M free"}; case "free":{"WASD move | Q Z up down | G gun J vehicle K shoulder C helmet | RMB orbit"}; case "gun":{"WASD Q Z offset | Wheel 1 speed 2 FOV 3 move 4 look | G next | K shoulder | M free"}; default {"WASD Q Z offset | Mouse aim | Wheel lens | J next | G gun K shoulder C helmet | M free"}}}));
+    if ((_d getVariable ["BRP_guideText",""])!=_guide) then {
+        _d setVariable ["BRP_guideText",_guide];
+        [103,_guide,"#A6B8C2"] call _rich;
+    };
+    [105,format ["VISIBLE RANGE   %1  -  %2",[BRP_window select 0] call BRP_fnc_clock,[BRP_window select 1] call BRP_fnc_clock]] call _text;
     if (BRP_cursor) then {
-        (_d displayCtrl 110) ctrlSetText (["Play (Space)", "Pause (Space)"] select (BRP_playing));
-        
+        [110,["Play (Space)", "Pause (Space)"] select (BRP_playing)] call _text;
     };
     private _bar=_d displayCtrl 102;
     if (BRP_cursor) then {BRP_syncSlider=true; _bar sliderSetRange BRP_window; _bar sliderSetPosition _cursor; BRP_syncSlider=false;} else {
