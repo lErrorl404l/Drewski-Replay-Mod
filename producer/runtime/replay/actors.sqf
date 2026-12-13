@@ -227,8 +227,8 @@ BRP_poolVariables=[
     "BRV45_identityUntil","BRV45_transform","BRV45_transformDue","BRV46_aimSlot","BRV46_poseSignature",
     "BR102_proxy","BR102_asleep","BR102_detailSlot","DR365_warmUntil","DR365_pauseStamp",
     "BR89_firedFrame","BR89_lit","BR89_lastBeam","BR89_beaconOffset","BR89_loadRequest",
-    "BR87_locked","BR87_burst","BR87_weaponPaths","BR87_axes","BR103_poseSample",
-    "BR103_fullPose","BR112_nextStance","BR109_doorUntil","BR96_controller","BR96_before",
+    "BR87_locked","BR87_burst","BR87_weaponPaths","BR87_axes",
+    "BR112_nextStance","BR109_doorUntil",
     "C2_searchlightOn","C2_patrolLightsOn","C2_lightsUntil","C2A_longBeams","C2_searchlightOffset",
     "C2_longBeamTuned","C2_beamMounts","C2_beamMountName","C2_policeHeadlightMounts","C2_policeBeamStates",
     "C2_modelBeamAxis"
