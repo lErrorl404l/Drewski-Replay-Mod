@@ -30,3 +30,9 @@ addons/dr_portable/
 bin/
 obj/
 .drewski-replay-backups/
+# Evidence under .omo/evidence is tracked on purpose.
+# The local exclude hides .omo, so re-include the directory chain and the
+# evidence subtree that is tracked on purpose.
+!.omo/
+!.omo/evidence/
+!.omo/evidence/**

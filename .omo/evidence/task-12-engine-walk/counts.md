@@ -6,20 +6,20 @@ Every number below comes from a dedicated-server run of
 Each run wrote one `moveTable` row and one `moveState` row per state.
 
 The run logs are not tracked: the repository excludes `*.rpt.gz`
-(`.gitignore:9`, `.git/info/exclude:7`) and the plan asks for the verdict, not
-the raw log. The raw `moveTable` line for each run is quoted below, and the
+(`.gitignore:9`) and the plan asks for the verdict, not the raw log. The raw `moveTable` line for each run is quoted below, and the
 decoded page and the gate output sit beside it, so every number is checkable
 from a tracked file.
 
 | Run | `-mod` | Declared states | Archive `moveState` rows | Page tag | Page state rows |
 |---|---|---|---|---|---|
-| `runs/vanilla` | none | 5575 | 5575 | `M367` | 10 |
+| `runs/vanilla` | none | 5575 | 5575 | `M367` | 9 |
 | `runs/cba` | `@cba_a3` | 5575 | 5575 | `M367` | 8 |
 | `runs/rhs` | `@cba_a3 @rhsusf` | 6023 | 6023 | `M367` | 8 |
 
-The declared count and the archive row count come from `check-capture.txt` in
-each folder. The page tag and page state rows come from `page.json` in the same
-folder, read back with:
+The declared count, the archive row count, the page tag and the page state rows
+all come from `check-capture.txt` in each folder, which is the gate run with the
+run's exported replay PBO. The same page is stored as `page.json`, so the row
+count is checkable either way:
 
 ```
 node -e "const p=require('./runs/rhs/page.json');console.log(p[0],p[1][0][1],p[1][0][2].length)"

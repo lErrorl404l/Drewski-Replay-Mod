@@ -20,7 +20,12 @@
     "cba_a3": 5575,
     "cba_a3_plus_rhsusf": 6023,
     "rhs_added": 448,
-    "rhs_prefixed_states": 410
+    "rhs_prefixed_states": 410,
+    "page_state_rows": {
+      "vanilla": 9,
+      "cba": 8,
+      "rhs": 8
+    }
   },
   "mod_state": {
     "mod": "@rhsusf",
@@ -69,5 +74,11 @@
     "produced_by": "validation/Test-LinuxRoundTrip.ps1 -KeepArtifacts with the current recorder",
     "check_capture": "moveTableName CfgMovesMaleSdr, moveStateRows 5575, page M367 with 9 rows and 1 page when its exported PBO is supplied",
     "old_pair": "kept in place; it carries no move table and fails the gate by design"
+  },
+  "gate_per_run": {
+    "method": "each run re-captured, converted to a replay with the shipped CLI, then node recorder/tests/check-capture.cjs <RPT> <aar.gz> <PBO>",
+    "vanilla": "M367, 9 rows, 2 actors, 1 page",
+    "cba": "M367, 8 rows, 2 actors, 1 page",
+    "rhs": "M367, 8 rows, 2 actors, 1 page"
   }
 }

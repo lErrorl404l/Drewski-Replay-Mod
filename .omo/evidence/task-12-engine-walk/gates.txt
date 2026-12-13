@@ -55,3 +55,22 @@ exit 1
 Export built by the current converter from the OLD capture, which has no move table.
 Error: The move page replay\moves\0.sqfc carries M366 and no recorded move-state table
 exit 1
+
+## Residue gates, run 2026-12-13T07:41Z
+
+## node recorder/tests/check-capture.cjs fresh pair server-m367.rpt/smoke-m367.aar.gz
+Move page check skipped: no exported replay PBO was given.
+{"archiveRecords":5933,"richMotion":218,"visualRevisions":22,"soldierClass":"B_Soldier_F","vehicleClass":"C_Offroad_01_F","downMs":4674,"recoveryMs":6700,"build":"222.154089","ace":false,"longIdentifiers":[],"moveTableName":"CfgMovesMaleSdr","moveStateRows":5575,"modMoveStates":0,"modMoveSample":[],"movePageTag":null,"movePageRows":0,"movePageActors":0,"movePageCount":0}
+
+## node validation/check-runtime-sqf.cjs
+
+Result: PASS (0 unlisted errors, 0 accepted)
+
+## node producer/tests/move-pages.cjs
+PASS: a page with no table encodes to M366 and decodes to the same actors.
+PASS: a page with a table encodes to M367, keeps the table and the same actors.
+PASS: the packed page keeps the M367 tag, the table and the actors.
+PASS: the archived M366 page from the pre-change converter decodes.
+
+## pwsh -File scripts/Update-RecorderHashes.ps1 -Check
+Recorder hashes current.
