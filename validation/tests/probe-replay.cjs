@@ -153,7 +153,7 @@ function maxGapOf(record) {
 
 // 6. A fallback line fails the fallback row of a vanilla replay.
 {
-    const lines = healthy().map(entry => entry.text).concat('19:06:00 DREWSKI_FALLBACK|class=B_Soldier_F');
+    const lines = healthy().map(entry => entry.text).concat('19:06:00 DREWSKI_FALLBACK|class=B_Soldier_F|mod=|model=none');
     const result = judge(parseText(lines.join('\r\n'), 1));
     equal(row(result, 'fallback').ok, false, 'a fallback line fails');
     equal(result.code, 4, 'a fallback returns 4');
@@ -202,8 +202,8 @@ function maxGapOf(record) {
 {
     const text = healthy().map(entry => entry.text.replace(/^19:05:49 "/, '').replace(/"$/, ''));
     const withFallback = text.concat([
-        'DREWSKI_FALLBACK|class=B_MRAP_01_F|model=none',
-        'DREWSKI_FALLBACK|class=rhs_btr80|model=none'
+        'DREWSKI_FALLBACK|class=B_MRAP_01_F|mod=|model=none',
+        'DREWSKI_FALLBACK|class=rhs_btr80|mod=@rhsusf|model=none'
     ]);
     const stamped = withFallback.map((body, at) => ({ text: body, at: at * 1000 }));
     const strict = judge(parseLines(stamped));
@@ -220,15 +220,23 @@ function maxGapOf(record) {
 
     const many = allowed;
     const four = text.concat([
-        'DREWSKI_FALLBACK|class=A|model=none',
-        'DREWSKI_FALLBACK|class=B|model=none',
-        'DREWSKI_FALLBACK|class=C|model=none',
-        'DREWSKI_FALLBACK|class=D|model=none'
+        'DREWSKI_FALLBACK|class=A|mod=|model=none',
+        'DREWSKI_FALLBACK|class=B|mod=|model=none',
+        'DREWSKI_FALLBACK|class=C|mod=|model=none',
+        'DREWSKI_FALLBACK|class=D|mod=|model=none'
     ]);
     equal(fallbackClasses(parseLines(four.map((body, at) => ({ text: body, at })))).length, 4,
         'every stale class is collected');
     ok(/\.\.\./.test(row(judge(parseLines(four.map((body, at) => ({ text: body, at }))),
         { fallback: 'allow' }), 'fallback').measured), 'a run names three classes and states there are more');
+    ok(many !== null, 'the allowed policy holds its record');
+
+    const twoField = text.concat(['DREWSKI_FALLBACK|class=B_MRAP_01_F|model=none']);
+    const stale = judge(parseLines(twoField.map((body, at) => ({ text: body, at }))), { fallback: 'allow' });
+    equal(row(stale, 'fallback').ok, false, 'a two field fallback line fails even when content is allowed');
+    ok(/without the three fields/.test(row(stale, 'fallback').measured),
+        'the row states how many lines state other than three fields');
+    equal(stale.code, 4, 'a fallback line of the wrong shape returns 4');
     ok(many !== null, 'the allowed policy holds its record');
 }
 
