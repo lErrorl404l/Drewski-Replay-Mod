@@ -26,7 +26,6 @@ node_modules/
 releases/
 .hemttprivatekey
 addons/dr_portable/
-addons/dr364seats/
 .vs/
 bin/
 obj/

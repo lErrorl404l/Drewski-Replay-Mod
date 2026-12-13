@@ -343,13 +343,34 @@ BRP_fnc_createActor = {
     if (count _c != 6 || {count (_c select 1) == 0}) exitWith {};
     // Never fabricate a position at BRP_origin for an entity whose samples were lost.
     if (isNil "BRP_actorIssues") then {BRP_actorIssues=createHashMap;};
-    private _issue=BRP_actorIssues getOrDefault [_id,[false,0]];
+    // waitLogged, nextAttempt, attempts, dropLogged, bornAt
+    private _issue=BRP_actorIssues getOrDefault [_id,[false,0,0,false,0]];
+    // A creation that survived six times the creation spacing clears the attempt
+    // count, so a class change or a rebuilt context is not counted against the
+    // cap. The window is longer than the time the cap needs, or the reset would
+    // erase the count before it could ever reach it.
+    private _settle=30;
+    if ((_issue select 4)>0 && {diag_tickTime-(_issue select 4)>=_settle}) then {
+        _issue set [2,0]; _issue set [4,0]; BRP_actorIssues set [_id,_issue];
+    };
     if (count (_c select 2)==0) exitWith {
         if !(_issue select 0) then {diag_log format ["Drewski Replay Mod waiting for recorded position: id=%1 class=%2",_id,(_c select 1) select 3]; _issue set [0,true]; BRP_actorIssues set [_id,_issue];};
     };
     if (diag_tickTime<(_issue select 1)) exitWith {};
     private _def = _c select 1;
     private _class = _def select 3;
+    // Every entry past the time gate is a creation attempt. The replay destroys
+    // an actor it cannot settle and recreates it on the next pass, so counting
+    // failures alone left that loop unbounded. Five attempts are allowed; the
+    // sixth states the give-up once and ends it for this playback.
+    private _cap=5;
+    if ((_issue select 2)>=_cap) exitWith {
+        if ((_issue select 1)<1e9) then {
+            diag_log format ["DREWSKI_ACTORDROP|actor=%1|class=%2|point=giveup|attempts=%3",_id,_class,(_issue select 2)];
+            _issue set [1,1e9]; BRP_actorIssues set [_id,_issue];
+        };
+    };
+    _issue set [2,(_issue select 2)+1]; BRP_actorIssues set [_id,_issue];
     private _man = (_def select 5) == 0;
     private _known = isClass (configFile >> "CfgVehicles" >> _class);
     private _model = if (_known) then {getText (configFile >> "CfgVehicles" >> _class >> "model")} else {""};
@@ -390,6 +411,10 @@ BRP_fnc_createActor = {
         // The config walk is inside the guard, so it costs one pass per class.
         if (_model != "") then {_o = createSimpleObject [_model,_pos,true];};
         if (isNull _o) then {_o = createVehicleLocal ["Land_VR_Block_01_F",ASLToAGL _pos,[],0,"CAN_COLLIDE"];};
+        if !(_issue select 3) then {
+            diag_log format ["DREWSKI_ACTORDROP|actor=%1|class=%2|point=%3",_id,_class,["block","model"] select (_model!="")];
+            _issue set [3,true]; BRP_actorIssues set [_id,_issue];
+        };
         if !(_class in BRP_missing) then {
             BRP_missing pushBack _class;
             private _mod = if (isClass (configFile >> "CfgVehicles" >> _class)) then {configSourceMod (configFile >> "CfgVehicles" >> _class)} else {""};
@@ -397,9 +422,11 @@ BRP_fnc_createActor = {
         };
     };
     if (isNull _o) exitWith {
-        if ((_issue select 1)==0) then {diag_log format ["Drewski Replay Mod actor creation failed id=%1 class=%2",_id,_class];};
         _issue set [1,diag_tickTime+5]; BRP_actorIssues set [_id,_issue];
     };
+    // The spacing holds for a created actor too. Without it a destroyed actor is
+    // recreated on every pass instead of once per five seconds.
+    _issue set [1,diag_tickTime+5]; _issue set [4,diag_tickTime]; BRP_actorIssues set [_id,_issue];
     _o allowDamage false; _o hideObject true;
     if (!isSimpleObject _o) then {_o setPosASL _pos;};
     _o setVariable ["BRP_id",_id];

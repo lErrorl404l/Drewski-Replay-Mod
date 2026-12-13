@@ -55,7 +55,7 @@ function Invoke-ReleaseBuild([string]$Source, [string]$NodePath, [string]$HemttP
             sha256 = (Get-FileHash -LiteralPath $pbo.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         }
     }
-    if ($manifest.Count -ne 3) { throw "Expected three addon PBOs, found $($manifest.Count)." }
+    if ($manifest.Count -ne 2) { throw "Expected two addon PBOs, found $($manifest.Count)." }
     $manifest += [pscustomobject]@{
         path = 'mod.cpp'
         sha256 = (Get-FileHash -LiteralPath (Join-Path $mod 'mod.cpp') -Algorithm SHA256).Hash.ToLowerInvariant()

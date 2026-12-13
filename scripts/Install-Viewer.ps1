@@ -51,9 +51,10 @@ Reject-Link $keyDir
 if ($key) { Reject-Link $key }
 if ($key -and [IO.File]::Exists($key)) { Require-Hash $key $keyRow[0].sha256 }
 $description=Join-Path $mod 'mod.cpp'
-# PBO names from the previous compressed build. They collide with the dr_*.pbo
-# names, so an upgrade moves them into a backup folder instead of refusing.
-$legacyNames=@('br103_goggles.pbo','dr364seats.pbo','dr_portable.pbo')
+# PBO names from previous builds. They collide with the dr_*.pbo names, or the
+# pack is no longer shipped, so an upgrade moves them into a backup folder
+# instead of refusing or reinstalling them.
+$legacyNames=@('br103_goggles.pbo','dr364seats.pbo','dr_dr364seats.pbo','dr_portable.pbo')
 $legacyKey=Join-Path $keyDir 'DrewskiReplayMod2026.bikey'
 $missing=@()
 if ([IO.Directory]::Exists($mod)) {

@@ -8,7 +8,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { writePbo } = require('../producer/bake/lib/formats.cjs');
 const reader = require('./addon-source/reader.cjs');
-const seats = require('./addon-source/seats.cjs');
 
 const addons = path.join(__dirname, '..', 'addons');
 
@@ -26,8 +25,8 @@ function replace(name, entries) {
     }
     fs.rmSync(directory, { recursive: true, force: true });
     fs.mkdirSync(directory, { recursive: true });
-    // Both generated addons sit at the project path, so neither needs an
-    // addon.toml exception. The seat pose links in seats.cjs use the same path.
+    // The generated addon sits at the project path, so it needs no addon.toml
+    // exception.
     fs.writeFileSync(path.join(directory, '$PBOPREFIX$'), 'dr\\addons\\' + name);
     for (const [file, data] of entries) {
         const target = path.join(directory, file);
@@ -38,18 +37,20 @@ function replace(name, entries) {
     }
 }
 
-function generate(base) {
+function generate() {
+    // A checkout can still hold the retired seat addon from an older generator
+    // run, and HEMTT would build it again. Remove it before the sources are
+    // written, so a stale folder cannot bring the deleted pack back.
+    fs.rmSync(path.join(addons, 'dr364seats'), { recursive: true, force: true });
     replace('dr_portable', reader.assets());
-    replace('dr364seats', seats.assets(base));
     console.log('Generated the HEMTT addon sources in ' + addons);
 }
 
-function legacy(base, output) {
+function legacy(output) {
     const destination = path.resolve(output);
     if (fs.existsSync(destination)) throw new Error('Choose a fresh output directory.');
     fs.mkdirSync(destination, { recursive: true });
     reader.build(destination);
-    seats.build(base, destination);
     const goggles = fs.readFileSync(path.join(addons, 'br103_goggles', 'config.cpp'));
     fs.writeFileSync(path.join(destination, 'addons', 'br103_goggles.pbo'), writePbo([['config.cpp', goggles]], 'br103_goggles'), { flag: 'wx' });
     fs.copyFileSync(path.join(__dirname, '..', 'mod.cpp'), path.join(destination, 'mod.cpp'));
@@ -69,9 +70,9 @@ function main(argv) {
         }
     }
     if (!game) throw new Error('Usage: node viewer/generate-hemtt.cjs "<Arma 3 folder>" [--legacy-pbo "<new output folder>"]');
-    const base = checkGame(game);
-    generate(base);
-    if (output) legacy(base, output);
+    checkGame(game);
+    generate();
+    if (output) legacy(output);
 }
 
 if (require.main === module) {

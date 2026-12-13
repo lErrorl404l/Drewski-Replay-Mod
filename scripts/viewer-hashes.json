@@ -8,10 +8,6 @@
     "sha256": "ffd4faa2cf1c65ebf841e41512a4f1ca15f9fba3a54e75c8ad6b272276194092"
   },
   {
-    "path": "addons/dr_dr364seats.pbo",
-    "sha256": "c08bcd2d1c9123ea535ca21a6ee8ce664280f026fe83f530fc097f0ab37ac604"
-  },
-  {
     "path": "mod.cpp",
     "sha256": "e6e7399a6ed0427f87e150097cbb7d3507c10d7cffa873137695628415e88f15"
   }

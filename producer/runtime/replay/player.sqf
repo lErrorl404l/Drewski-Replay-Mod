@@ -345,7 +345,7 @@ BRP_fnc_loadTime = {
         BRP_missilePaths=_missileIndex param [0,createHashMap]; BRP_missileBuckets=_missileIndex param [1,createHashMap];
         private _oldContext=BRP_context;
         // Keep existing models until the destination context is fully reduced.
-        BRP_payloads=_payloads; BRP_context=createHashMap;
+        BRP_payloads=_payloads; BRP_context=createHashMap; BRP_actorIssues=createHashMap;
         {
             _y params ["_id","_def","_pose","_refs","_deathTime","_dead"];
             BRP_context set [_id,[_id,_def,_pose,+_refs,_deathTime,_dead]];
