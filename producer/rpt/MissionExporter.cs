@@ -295,7 +295,7 @@ public sealed partial class MissionExporter {
     void Row(object[] r){
         if(r.Length==0)throw new FormatException("Empty row");string tag=Str(r[0]);
         if(tag=="aar"){
-            if(header||r.Length!=3||!(Int(r[1])==1||Int(r[1])==2))throw new FormatException("Expected one AAR1/2 session");
+            if(header||r.Length!=3||!(Int(r[1])==1||Int(r[1])==2||Int(r[1])==3))throw new FormatException("Expected one AAR1/2/3 session");
             var meta=r[2] as Dictionary<string,object>;if(meta==null)throw new FormatException("Invalid AAR metadata");
             world=Str(meta["world"]);mission=Str(meta["mission"]);if(!Regex.IsMatch(world,"^[A-Za-z0-9_]{1,80}$"))throw new FormatException("Invalid terrain name");
             meta.TryGetValue("utc",out recordedUtc);

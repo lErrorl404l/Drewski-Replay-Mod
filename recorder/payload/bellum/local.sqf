@@ -1,5 +1,9 @@
 call compile preprocessFileLineNumbers "bellum\grenades.sqf";
 BAR_localQueue = []; BAR_traces = []; BAR_shotId = 0; BAR_localDropped = 0;
+// Impact severity per ammunition class. The engine reports it as ammo[0] of the
+// entity HitPart event, and water raises no entity event, so the same number is
+// read from CfgAmmo >> hit once per class when the round is recorded.
+BAR_ammoHit = createHashMap;
 // Projectiles the engine created, held until the fired path has had its turn.
 BAR_createdPending = []; BAR_createdSeen = 0; BAR_createdRejects = 0; BAR_createdDuplicates = 0;
 BAR_fnc_localPush = {
@@ -10,11 +14,12 @@ BAR_fnc_localPush = {
 };
 // Projectile state: carrier, entity ID, shot ID, start ms, kind, last ASL(dm),
 // ended flag, point capture enabled, last point timestamp.
-// Retained anchor and pending observations are state slots 9 and 10.
+// Retained anchor and pending observations are state slots 9 and 10, and the
+// impact severity read at the shot is slot 11.
 BAR_fnc_storeTracePoint = {
     params ["_a", "_t", "_z", "_flag"];
     if (_a select 7) then {
-        [_a select 0, ["b", _t, _a select 1, _a select 2] + _z + [_a select 3, _flag]] call BAR_fnc_localPush;
+        [_a select 0, ["b", _t, _a select 1, _a select 2] + _z + [_a select 3, _flag, _a param [11, -1]]] call BAR_fnc_localPush;
     };
     _a set [9, [_t, _z]];
     _a set [10, []];
@@ -132,12 +137,17 @@ BAR_fnc_fired = {
     // Thrown objects include smoke/chemlights; only Explode confirms a detonation.
     private _grenade = _weapon == "Throw" || {_sim in ["shotgrenade", "shotsmoke", "shotsmokex"]};
     private _kind = if (_grenade) then {1} else {0};
+    private _hit = BAR_ammoHit getOrDefault [_ammo, -2];
+    if (_hit == -2) then {
+        _hit = getNumber (configFile >> "CfgAmmo" >> _ammo >> "hit");
+        BAR_ammoHit set [_ammo, _hit];
+    };
     private _typeRef = if (_grenade || {BAR_traceProjectiles}) then {[_unit,_id,_sid,_t,_ammo,_mag] call BAR_fnc_grenadeType} else {[]};
     [_unit, ["q", _t, _id, _sid, _kind, _t] + _typeRef] call BAR_fnc_localPush;
     private _count = {(_x select 1) == _kind && {!isNull (_x select 0)}} count BAR_traces;
     private _limit = if (_grenade) then {BAR_grenadeLimit} else {BAR_traceLimit};
     if ((BAR_traceProjectiles || {_grenade}) && {_count < _limit}) then {
-        _projectile setVariable ["BAR_projectile", [_unit, _id, _sid, _t, _kind, _pos, false, true, _t, [_t, _pos], []]];
+        _projectile setVariable ["BAR_projectile", [_unit, _id, _sid, _t, _kind, _pos, false, true, _t, [_t, _pos], [], _hit]];
         BAR_traces pushBack [_projectile, _kind, diag_tickTime];
         _projectile addEventHandler ["HitPart", {params ["_p","_hit","_owner","_pos","_v","_normal","_components","_radius",["_surface",""]];
             private _trace=_p getVariable ["BAR_projectile",[]];

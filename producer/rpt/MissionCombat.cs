@@ -10,6 +10,7 @@ public sealed partial class MissionExporter {
     readonly Dictionary<string,Grenade> grenades=new Dictionary<string,Grenade>();
     readonly Dictionary<int,Tuple<string,int[]>> grenadeRefs=new Dictionary<int,Tuple<string,int[]>>();
     readonly Dictionary<string,string> ammoTypes=new Dictionary<string,string>();
+    readonly Dictionary<string,int> ammoHits=new Dictionary<string,int>();
     long combatEffects,grenadePaths;
     int pendingGrenadePoints;
     bool referenceWarning;
@@ -39,6 +40,8 @@ public sealed partial class MissionExporter {
         public int Time;
         public object[] Position;
         public string Ammo="";
+        // The engine's impact severity, -1 when the capture predates it.
+        public int Hit=-1;
     }
     readonly Dictionary<string,Flight> flights=new Dictionary<string,Flight>();
     readonly HashSet<string> unknownBlasts=new HashSet<string>();
@@ -91,13 +94,17 @@ public sealed partial class MissionExporter {
         flight.Time=time;flight.Position=position;
     }
     readonly Dictionary<string,string> surfaces=new Dictionary<string,string>();
-    void Contact(string key,int owner,int time,object[] pos,int flag){
+    void Contact(string key,int owner,int time,object[] pos,int flag,int hit){
         if(flag!=1 && flag<32)return;
         string surface="";
         if(flag>=32)surfaces.TryGetValue(Shot(owner,(flag-32)%256,(flag-32)/256),out surface);
-        Flight flight;
-        string ammo=flights.TryGetValue(key,out flight)?flight.Ammo:"";
-        Emit(new object[]{"f",time,owner,"impact",key,pos,ammo,surface??""});
+        Flight flight;bool tracked=flights.TryGetValue(key,out flight);
+        string ammo=tracked?flight.Ammo:"";
+        // A per-impact value wins. A capture without it falls back to the class
+        // value, and a capture that predates both writes the eight-field row.
+        int severity=hit>=0?hit:(tracked?flight.Hit:-1);
+        if(severity>=0)Emit(new object[]{"f",time,owner,"impact",key,pos,ammo,surface??"",severity});
+        else Emit(new object[]{"f",time,owner,"impact",key,pos,ammo,surface??""});
         combatEffects++;
     }
     readonly Dictionary<string,object[]> pendingTurretShots=new Dictionary<string,object[]>();
@@ -115,7 +122,7 @@ public sealed partial class MissionExporter {
     void Combat(object[] r){
         string tag=Str(r[0]);
         if(tag=="gt"){
-            if(r.Length!=7)throw new FormatException("Invalid grenade type");
+            if(r.Length!=7 && r.Length!=8)throw new FormatException("Invalid grenade type");
             if(Int(r[5])==2){
                 var chars=Arr(r[6]);
                 if(chars.Length>1 && chars.Length<=128 && Int(chars[0])==64 && Int(r[3])>=0 && Int(r[3])<256){
@@ -125,7 +132,9 @@ public sealed partial class MissionExporter {
             }
             if(Int(r[5])==0){string key=Shot(Id(r[2]),Int(r[3]),Time(r[4]));var chars=Arr(r[6]);if(chars.Length>512)throw new FormatException("Grenade class too long");
                 var text=new StringBuilder();foreach(var c in chars)text.Append(Char.ConvertFromUtf32(Int(c)));
-                if(ammoTypes.Count>4096)ammoTypes.Clear();ammoTypes[key]=text.ToString();}
+                if(ammoTypes.Count>4096){ammoTypes.Clear();ammoHits.Clear();}ammoTypes[key]=text.ToString();
+                // A capture made before the severity field carries seven fields; -1 stands for absent.
+                if(r.Length==8)ammoHits[key]=Int(r[7]);}
             return;
         }
         if(tag=="q"){
@@ -140,7 +149,11 @@ public sealed partial class MissionExporter {
             if(Int(r[4])!=1){
                 string bulletKey=Shot(Id(r[2]),Int(r[3]),Time(r[5]));
                 Flight flight;string roundClass;
-                if(r.Length>=8 && flights.TryGetValue(bulletKey,out flight) && ammoTypes.TryGetValue(Shot(Id(r[2]),Int(r[6]),Time(r[7])),out roundClass))flight.Ammo=roundClass;
+                string bulletType=Shot(Id(r[2]),Int(r[6]),Time(r[7]));
+                if(r.Length>=8 && flights.TryGetValue(bulletKey,out flight) && ammoTypes.TryGetValue(bulletType,out roundClass)){
+                    flight.Ammo=roundClass;
+                    int bulletHit;if(ammoHits.TryGetValue(bulletType,out bulletHit))flight.Hit=bulletHit;
+                }
                 return;
             }
             int id=Id(r[2]),birth=Time(r[5]);string key=Shot(id,Int(r[3]),birth);
@@ -167,7 +180,7 @@ public sealed partial class MissionExporter {
             int t=Time(state.Item2[0]);var pos=state.Item2.Skip(1).Select(v=>(object)(v/10.0)).ToArray();
             if(Int(r[6])!=3)Segment(state.Item1,Int32.Parse(state.Item1.Split(':')[0]),t,pos);
             Grenade g;if(grenades.TryGetValue(state.Item1,out g))Point(g,t,pos);
-            else Contact(state.Item1,Int32.Parse(state.Item1.Split(':')[0]),t,pos,Int(r[6]));
+            else Contact(state.Item1,Int32.Parse(state.Item1.Split(':')[0]),t,pos,Int(r[6]),-1);
             if(Int(r[6])==3)grenadeRefs.Remove(Id(r[1]));
             return;
         }
@@ -204,7 +217,7 @@ public sealed partial class MissionExporter {
                 new object[]{"f",t,id,"shot",Shot(id,Int(r[3]),t),Decimetres(r,4)});combatEffects++;return;
         }
         if(tag=="b"||tag=="x"||tag=="e"){
-            if(r.Length!=9)throw new FormatException("Invalid projectile event");
+            if(r.Length!=9 && r.Length!=10)throw new FormatException("Invalid projectile event");
             int t=Time(r[1]),id=Id(r[2]);string key=Shot(id,Int(r[3]),Time(r[7]));Grenade g;
             Flight flight; flights.TryGetValue(key,out flight);
             if(tag=="x" || (tag=="b" && Int(r[8])!=3) || (tag=="e" && flight!=null && flight.Ammo!=""))Segment(key,id,t,Decimetres(r,4));
@@ -214,7 +227,7 @@ public sealed partial class MissionExporter {
                 if(tag=="x" && (g.Ammo??"").IndexOf("chemlight",StringComparison.OrdinalIgnoreCase)<0){Emit(new object[]{"f",t,id,"blast",key,Decimetres(r,4),g.Ammo});combatEffects++;}
                 if(tag=="x"||tag=="e")FinishGrenade(key,t);
             }else if(tag=="x") {if(flight==null||flight.Ammo=="")unknownBlasts.Add(key); Emit(new object[]{"f",t,id,"blast",key,Decimetres(r,4),flight==null?"":flight.Ammo});combatEffects++;}
-            else if(tag=="b")Contact(key,id,t,Decimetres(r,4),Int(r[8]));
+            else if(tag=="b")Contact(key,id,t,Decimetres(r,4),Int(r[8]),r.Length>=10?Int(r[9]):-1);
             return;
         }
     }

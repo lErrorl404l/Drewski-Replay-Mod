@@ -168,7 +168,7 @@ public sealed class ReplayConverter {
                 foreach(string block in s.Blocks.GetConsumingEnumerable(cancel.Token))writer.Write(block);
             }
         });
-        Write(new object[]{"aar",2,new Dictionary<string,object>{
+        Write(new object[]{"aar",3,new Dictionary<string,object>{
             {"world",world},{"mission",mission},{"worldSize",r[4]},{"utc",r[5]},
             {"interval",r[6]},{"projectileSampling",r[7]},{"units","decimetres-ASL"},
             {"camera","engine-optics-radians; approximate cone"}}});
