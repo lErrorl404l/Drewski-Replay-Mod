@@ -1,0 +1,1 @@
+{"archiveRecords":5939,"richMotion":239,"visualRevisions":23,"soldierClass":"B_Soldier_F","vehicleClass":"C_Offroad_01_F","downMs":4525,"recoveryMs":6521,"build":"222.154089","ace":false,"longIdentifiers":[],"moveTableName":"CfgMovesMaleSdr","moveStateRows":5575,"modMoveStates":0,"modMoveSample":[],"movePageTag":"M367","movePageRows":9,"movePageActors":2,"movePageCount":1}

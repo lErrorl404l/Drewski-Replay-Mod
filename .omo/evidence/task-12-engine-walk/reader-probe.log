@@ -1,0 +1,7 @@
+# PROBE lines from validation/Test-MoveReader.ps1
+
+7:19:28 "PROBE|m367|rows=2|id=0|moves=1"
+7:19:28 "PROBE|m366|rows=2|id=0|moves=2"
+7:19:28 "PROBE|mt1|rows=2|id=0|moves=1"
+7:19:28 "PROBE|unknown|rows=2|id=NOPE|moves=-1"
+PASS: M367, M366, the unpacked MT1 page and an unknown tag all execute in the engine.

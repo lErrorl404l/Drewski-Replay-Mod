@@ -1,0 +1,84 @@
+{
+  "claim": "todo 12 - record the loaded move state table, review fixes",
+  "status": "done",
+  "branch": "recorder/move-state-table",
+  "pr": "https://github.com/lErrorl404l/Drewski-Replay-Mod/pull/115",
+  "evidence": {
+    "counts": ".omo/evidence/task-12-engine-walk/counts.md",
+    "runs": [
+      ".omo/evidence/task-12-engine-walk/runs/vanilla (page.json, check-capture.txt; the raw log is excluded by .gitignore)",
+      ".omo/evidence/task-12-engine-walk/runs/cba (page.json, check-capture.txt; the raw log is excluded by .gitignore)",
+      ".omo/evidence/task-12-engine-walk/runs/rhs (page.json, check-capture.txt; the raw log is excluded by .gitignore)"
+    ],
+    "reader": ".omo/evidence/task-12-engine-walk/reader-checks.md, reader-probe.log",
+    "gates": ".omo/evidence/task-12-engine-walk/gates.txt"
+  },
+  "state_counts": {
+    "build": "222.154089",
+    "table": "CfgMovesMaleSdr",
+    "vanilla": 5575,
+    "cba_a3": 5575,
+    "cba_a3_plus_rhsusf": 6023,
+    "rhs_added": 448,
+    "rhs_prefixed_states": 410,
+    "page_state_rows": {
+      "vanilla": 9,
+      "cba": 8,
+      "rhs": 8
+    }
+  },
+  "mod_state": {
+    "mod": "@rhsusf",
+    "state": "RHS_HMMWV_Driver",
+    "file": "\\rhsusf\\addons\\rhsusf_hmmwv\\anims\\HMWVW_Driver",
+    "speed": 10000000000,
+    "looped": true,
+    "cba_adds_states": false
+  },
+  "m366_fixture": {
+    "path": "producer/tests/fixtures/moves-page-m366.json",
+    "provenance": "exported by the pre-change converter (worktree at origin/integration f3c1c11, its own publish-cli build) from the retail fixture capture; page replay\\moves\\0.sqfc, tag M366, 2 actors",
+    "proof": "producer/tests/move-pages.cjs decodes it with the new decodeMoves and asserts the archived shape; the time guard refuses to re-encode a decoded page"
+  },
+  "reader_branches": {
+    "harness": "validation/Test-MoveReader.ps1 with validation/tests/move-reader/*.sqf",
+    "executed": [
+      "MT1 marker",
+      "M366 tag with _at=1",
+      "M367 tag with _at=2",
+      "unknown tag passthrough"
+    ],
+    "lint": "a3ref lint_sqf, 0 errors 0 warnings 0 notes (32 lines)",
+    "lint_only": "none in this reader; carrier-reader.sqf is unchanged and not covered"
+  },
+  "check_capture_assertions": {
+    "fresh": "moveTableName CfgMovesMaleSdr, moveStateRows 6023, modMoveStates 410, movePageTag M367, movePageRows 8, movePageActors 2",
+    "old_fixture": "fails: Expected one moveTable record in this single-round capture",
+    "m366_page": "fails: The move page replay\\moves\\0.sqf carries M366 and no recorded move-state table"
+  },
+  "generator": {
+    "script": "scripts/Update-RecorderHashes.ps1",
+    "check": "pwsh -File scripts/Update-RecorderHashes.ps1 -Check -> Recorder hashes current.",
+    "reproducible": "default mode wrote nothing; git status on recorder/upgrade-hashes.json is empty",
+    "first_append": "the first append to recorder/upgrade-hashes.json predates scripts/Update-RecorderHashes.ps1"
+  },
+  "installer_digest": "Payload digest: 4d98b4eaddd893cbbca2ba86515fb07ead9f4958f5afba97b7cbd42f4aff6769 (20 files).",
+  "producer_scope": "producer/bake/bake.cjs, producer/export.cjs, producer/rpt/MissionExporter.cs, producer/rpt/ReplayConverter.cs, producer/tests/move-pages.cjs, producer/portable/lib/{move-pages.cjs,move-reader.sqf,direct.cjs,verify-output.cjs}",
+  "cleanup": "no arma3server process left; capture areas under /tmp/opencode removed after the evidence copies; the raw RPT gz are untracked because .gitignore excludes *.rpt.gz",
+  "claim_row": "claims row 6 (per JSP 945 traceability)",
+  "retail_fixture": {
+    "pair": [
+      "/home/matt/.omo/evidence/task-fixture-engine-walk/server-m367.rpt",
+      "/home/matt/.omo/evidence/task-fixture-engine-walk/smoke-m367.aar.gz"
+    ],
+    "produced_by": "validation/Test-LinuxRoundTrip.ps1 -KeepArtifacts with the current recorder",
+    "check_capture": "moveTableName CfgMovesMaleSdr, moveStateRows 5575, page M367 with 9 rows and 1 page when its exported PBO is supplied",
+    "old_pair": "kept in place; it carries no move table and fails the gate by design"
+  },
+  "gate_per_run": {
+    "method": "each run re-captured, converted to a replay with the shipped CLI, then node recorder/tests/check-capture.cjs <RPT> <aar.gz> <PBO>",
+    "vanilla": "M367, 9 rows, 2 actors, 1 page",
+    "cba": "M367, 8 rows, 2 actors, 1 page",
+    "rhs": "M367, 8 rows, 2 actors, 1 page"
+  }
+}

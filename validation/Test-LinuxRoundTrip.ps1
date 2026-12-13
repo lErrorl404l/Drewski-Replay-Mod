@@ -187,14 +187,13 @@ exec '$serverBinary' "`$@" > '$logPath' 2>&1
     $sessions = @(Get-ChildItem -LiteralPath $decoded -Filter '*.aar.gz' -File)
     if (!$sessions.Count) { throw 'The decoder wrote no session archive.' }
 
-    & node (Join-Path $root 'recorder/tests/check-capture.cjs') $logPath $sessions[0].FullName | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "check-capture.cjs exited $LASTEXITCODE." }
-
     & $tool convert --input $logPath --out $outDir --game $GameDirectory | Write-Output
     if ($LASTEXITCODE -ne 0) { throw "The converter exited $LASTEXITCODE." }
     $pbo = @(Get-ChildItem -LiteralPath $outDir -Filter '*.pbo' -File)
     if ($pbo.Count -ne 1) { throw "The converter wrote $($pbo.Count) replay PBOs, expected one." }
     $pboPath = $pbo[0].FullName
+    & node (Join-Path $root 'recorder/tests/check-capture.cjs') $logPath $sessions[0].FullName $pboPath | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "check-capture.cjs exited $LASTEXITCODE." }
     $receipt = Get-Content -LiteralPath "$pboPath.json" -Raw | ConvertFrom-Json
 
     & $tool install-replay $pboPath $installDir | Out-Null

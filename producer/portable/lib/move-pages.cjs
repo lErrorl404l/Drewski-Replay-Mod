@@ -6,8 +6,12 @@ function diff(t,previous){
   if(!Number.isSafeInteger(t)||!Number.isSafeInteger(previous)||Math.abs(t)>16777215||Math.abs(previous)>16777215||Math.abs(d)>16777215||Math.fround(Math.fround(previous)+Math.fround(d))!==t)throw new RangeError('inexact SQF time');
   return d;
 }
+// The bake writes the engine move-state table as a leading MT1 element. A page
+// without one keeps the older M366 shape, so old archives still decode.
+const tableOf=rows=>Array.isArray(rows)&&Array.isArray(rows[0])&&rows[0][0]==='MT1'?rows[0][1]:null;
 function encodeMoves(raw){
-  const data=JSON.parse(raw),defs=[],defIds=new Map(),keys=[],keyIds=new Map(),actors=[];
+  const page=JSON.parse(raw),tables=tableOf(page),data=tables?page.slice(1):page;
+  const defs=[],defIds=new Map(),keys=[],keyIds=new Map(),actors=[];
   const word=(objects,ids,val)=>{const id=JSON.stringify(val);if(!ids.has(id)){ids.set(id,objects.length);objects.push(val);}return ids.get(id)};
   for(const [id,[moves,gestures]] of data){
     let t=0;const m=[[],[],[],[],[],[],[]];
@@ -22,11 +26,13 @@ function encodeMoves(raw){
     }
     actors.push([id,m,g]);
   }
-  const result=['M366',defs,keys,actors];
+  const result=tables?['M367',tables,defs,keys,actors]:['M366',defs,keys,actors];
   assert.deepEqual(decodeMoves(result),data);
   return Buffer.from(JSON.stringify(result));
 }
-function decodeMoves([tag,defs,keys,actors]){
+// Field 1 of an M367 page is the table element, so every other field shifts by one.
+function decodeMoves(page){
+ const [defs,keys,actors]=page[0]==='M367'?page.slice(2,5):page.slice(1,4);
  return actors.map(([id,m,g])=>{
    let t=0,ki=0;
    const moves=m[0].map((d,i)=>{const start=t+d;t=start+m[1][i];const [cls,dur,loop,native]=defs[m[2][i]],knots=[];let kt=start;
@@ -36,4 +42,5 @@ function decodeMoves([tag,defs,keys,actors]){
    return [id,[moves,gest]];
  });
 }
-module.exports={encodeMoves,decodeMoves};
+function moveTableOf(page){return page[0]==='M367'?page[1]:[];}
+module.exports={encodeMoves,decodeMoves,moveTableOf};

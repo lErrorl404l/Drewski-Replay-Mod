@@ -225,6 +225,17 @@ if (isServer) then {
     // script-created projectile, so a quiet capture is never mistaken for a
     // complete one.
     [BAR_engineFacts] call BAR_fnc_engineLog;
+    // Walk each moves config this mission uses, once, before the first sample.
+    if (BAR_recordReplayState) then {
+        BAR_moveTables = [];
+        {
+            if (_x != "" && {isClass (configFile >> _x >> "States")} && {!(_x in BAR_moveTables)}) then {
+                [_x, count BAR_moveTables] call BAR_fnc_walkMoveTable;
+                BAR_moveTables pushBack _x;
+            };
+        } forEach ([getText (configFile >> "CfgVehicles" >> "CAManBase" >> "moves")] +
+            (allMissionObjects "CAManBase" apply {getText (configFile >> "CfgVehicles" >> typeOf _x >> "moves")}));
+    };
     // Static mission scenery snapshot, separate from actor capture.
     if (missionNamespace getVariable ["BAR_recordMissionObjects",true]) then {
         private _objects = (allMissionObjects "All") arrayIntersect (allMissionObjects "All");

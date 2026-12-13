@@ -147,6 +147,24 @@ BAR_fnc_richVisual = {
         } else {[if (!isNull _parent) then {_parent unitTurret _o} else {[]},[_o] call BAR_fnc_nvgPosition]})
 };
 if (!BAR_recordReplayState) exitWith {};
+// The engine's own state table, read once per moves config the mission uses.
+// A shipped table would be wrong for any mod that adds or replaces a state.
+BAR_fnc_walkMoveTable = {
+    params ["_name","_index"];
+    private _states = configFile >> _name >> "States";
+    private _classes = "true" configClasses _states;
+    private _count = 0;
+    ["moveTable", _index, toArray _name, count _classes] call BAR_fnc_emit;
+    {
+        private _file = getText (_x >> "file");
+        // Speed is a duration in seconds, not a rate. Some states declare an
+        // implausible value, so keep the engine's own number and do not scale it.
+        ["moveState", _index, toArray (configName _x), toArray _file,
+            getNumber (_x >> "speed"), (getNumber (_x >> "looped")) != 0] call BAR_fnc_emit;
+        _count = _count + 1;
+    } forEach _classes;
+    _count
+};
 call compile preprocessFileLineNumbers "bellum\vehicle-capture.sqf";
 // Every field, quantization, observer and refresh policy below is retained from v73.
 BAR_captureCache=createHashMap; BAR_captureDue=createHashMap;
