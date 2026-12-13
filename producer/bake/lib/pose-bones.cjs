@@ -7,8 +7,8 @@
 // while the hands and the weapon keep the base move. The chain includes the
 // twist bones between the upper arm and the forearm: with the twist bones
 // native, the recorded forearm rotation is read in the wrong frame and the
-// hands sat about 500 mm from the grip. The head's subtree and the
-// unaddressable neck1 stay out.
+// hands land 558 and 690 mm from the plain soldier's hands. The head's subtree
+// and the unaddressable neck1 stay out.
 //
 // The budget is the widest page. The previous bake wrote at most 26 bones in a
 // pose; the completed arm chain needs 29, so 29 is the budget.
