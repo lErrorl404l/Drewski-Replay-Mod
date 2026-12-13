@@ -131,10 +131,13 @@ BRP_fnc_prebuildChunks={
     diag_log format ["DREWSKI_PAGES|indexes=%1|retained=%2|chunks=%3|ms=%4",count BRP_chunkIndexes,BRP_pageCacheEnabled,_count,round ((diag_tickTime-_started)*1000)];
 };
 // Recorded rows name some sounds and cloudlets directly. The two rocket
-// backsmokes are the only cloudlet classes that resolve: the dust tables
-// (CfgDustEffectsCar, CfgDustEffectsTank) name wrappers such as LDustEffects,
-// and a config dump of Arma 3 2.22 shows 1232 classes in CfgCloudlets with no
-// class of that name, so a pass that resolved those tables would warm nothing.
+// backsmokes are the only cloudlet classes that resolve. launcher-smoke.sqf
+// picks between them by its own family rule, and that rule names only these
+// two classes, so both stay warmed here with no condition on the row. The dust
+// tables (CfgDustEffectsCar, CfgDustEffectsTank) name wrappers such as
+// LDustEffects, and a config dump of Arma 3 2.22 shows 1232 classes in
+// CfgCloudlets with no class of that name, so a pass that resolved those
+// tables would warm nothing.
 // Dust is not worth a hunt anyway: the measured frame spends 1.01 ms on
 // effects against 1407 ms of engine streaming.
 BRP_fnc_collectCloudlets={
