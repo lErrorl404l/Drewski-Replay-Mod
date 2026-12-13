@@ -105,14 +105,14 @@ command is documented there.
 | `layer116.sqf:90-96` (2,6) | The animation is sampled at 30 Hz. | Recording rate. `getUnitMovesInfo` reports progress for a live unit, not for the recorded sample grid. | Keep. |
 | `layer116.sqf:108, 113` (2) | `<none>` and `_player` are engine sentinels; the table defaults to `CfgMovesMaleSdr`. | Same as `animation.sqf`. | Keep. |
 
-## `pitch.sqf`, `pitch-map.sqf`
+## `pitch.sqf`
 
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
-| `pitch.sqf:5, 7, 9-10, 24` (1) | Patch classes `DrewskiReplayModPose87`, `BR116Layer`, `BR117Core`, `dr365b0` and `BR103_` carry the pitch assets. | `isClass (configFile >> "CfgPatches" >> …)` is the engine query. | Keep: own addon, already gated. |
-| `pitch.sqf:19`, `pitch-map.sqf:1` (2,7) | 77 vanilla move names map to `BRM335_`, `BRM341_` and `BRM344_` clip pairs at 0° and 90°. | `inheritsFrom` returns the base entry of a config entry, and every generated state declares its vanilla state as its parent class. | **Measured, and the map is dead in the shipped build.** No own property names the source: `DRNative1031` declares 15 and inherits 80, and the 15 are IK and transition values. The link is the parent class: `INHERIT\|C\|DRNative1031\|parent=AmovPercMstpSrasWrflDnon` with `SOURCE\|C\|generated=DRNative1031\|parent=AmovPercMstpSrasWrflDnon\|parentIsSource=true\|propertyNamesSource=false`. The 77 map names match nothing: `ASSERT\|C\|BRM335_0_1_0=false`, `PACK\|C\|generated=51413\|brm335=0\|brm341=0\|brm344=0\|brm335Example=false`, and `grep -ac BRM335` over `@dr/addons/dr_dr_portable.pbo` in `releases/dr-3.7.1.zip` returns 0 while `DRTemplate` matches 385 lines. Replacing the map with an `inheritsFrom` walk is a follow-up, because it changes pose selection. |
-| `pitch.sqf:30-36` (2) | Generated clips are named `<stem><n>` with the trailing digit stripped. | `configName` and `isClass` on `CfgMovesMaleSdr` are the engine answers, and already used. | Keep: already config. |
-| `pitch.sqf:49, 53-54, 74, 112-136` (2,6) | Only the primary weapon has pitch poses; turn clips end `_turn`; reload and throw outrank pitch; the correction constants. | `primaryWeapon` and `currentWeapon` are the engine queries and are used. The rest is control tuning. | Keep. |
+| `pitch.sqf:10-11` (1) | Patch classes `BR116Layer`, `BR117Core` and `dr365b0` carry the animation layer assets, and their absence is reported in the HUD and the RPT. | `isClass (configFile >> "CfgPatches" >> …)` is the engine query. | Keep: own addon, already gated. |
+| `pitch-map.sqf:1`, `pitch.sqf:1-2` (2,7) | 77 vanilla move names map to `BRM335_`, `BRM341_` and `BRM344_` clip pairs at 0° and 90°, loaded through `BR87_clips` and gated on `DrewskiReplayModPose87`. | `inheritsFrom` returns the base entry of a config entry, and every generated state declares its vanilla state as its parent class. | **Removed** in 2d420d0. The map was measured dead first: no own property names the source, the link is the parent class (`INHERIT\|C\|DRNative1031\|parent=AmovPercMstpSrasWrflDnon`, `propertyNamesSource=false`), and its 77 names match nothing (`PACK\|C\|generated=51413\|brm335=0\|brm341=0\|brm344=0`, `grep -ac BRM335` over `dr_dr_portable.pbo` 0 against 385 for `DRTemplate`). The patch it gated is declared by no shipped build either, so the map, `BR87_clips`, the `BR87_enabled` gate, `BRP_posePacks`, the crouch-prefix table, both lookups and the `switchGesture` call that consumed a pair are gone. A custom pose is a state the loaded config declares: the `M367` page captures it and the runtime plays it by name. |
+| `pitch.sqf:30-36` (2) | Generated clips are named `<stem><n>` with the trailing digit stripped. | No engine candidate: the probe read the map's own keys, so it had nothing to ask once the map was gone. | **Removed** in 2d420d0 with the probe that built `BR103_binPrefixes` from the map. |
+| `pitch.sqf:49, 53-54, 74, 112-136` (2,6) | Only the primary weapon has pitch poses; turn clips end `_turn`; reload and throw outrank pitch; the correction constants. | No engine candidate: the request needed a pose pair from the map, which no shipped build supplies. | **Removed** in 2d420d0: the request, controller and constants served only the map, so no shipped build could enter them. |
 
 ## `manual-camera.sqf`
 
@@ -258,11 +258,13 @@ command is documented there.
 - Most sites already ask the engine: `configFile`, `configOf`, `isKindOf`,
   `getModelInfo`, `nearestTerrainObjects`, `selectionPosition`,
   `getUnitMovesInfo` and `getObjectViewDistance` are in use throughout.
-- The largest concentration of hardcoded knowledge is the pose pack map
-  (`pitch-map.sqf`, 77 entries). It is measured below and found dead: no shipped
-  pack contains its 77 names, and each generated state names its vanilla move as
-  its parent class. The camera constants in `manual-camera.sqf` are closed as
-  measured limits.
+- The largest concentration of hardcoded knowledge was the pose pack map
+  (`pitch-map.sqf`, 77 entries). It was measured dead, then removed in
+  `2d420d0`: no shipped pack contains its 77 names, each generated state
+  names its vanilla move as its parent class, and no shipped build declares
+  the patch that loaded it. Custom poses come from states a loaded config
+  declares, which the `M367` page captures and the runtime plays by name.
+  The camera constants in `manual-camera.sqf` are closed as measured limits.
 - The one site the brief named as an example, the `aswm` swim test, was
   resolved in PR #93: a walk of the male and female move trees for the states
   whose `file` sits in the swim folder names the swim moves from config.
@@ -277,7 +279,7 @@ implemented where the property or command is documented there.
 
 | Deferred row | What the index actually offers | Decision in the second pass |
 | --- | --- | --- |
-| `pitch-map.sqf` 77 entries | `inheritsFrom` returns the parent class, and each generated state names its vanilla move there. The 77 map names exist in no shipped pack: 0 matches in `releases/dr-3.7.1.zip` and `brm335=0 brm341=0 brm344=0` in the built pack. | **Measured**: the dump shows `INHERIT\|C\|DRNative1031\|parent=AmovPercMstpSrasWrflDnon` and that no own property names the source. The map is dead in the shipped build, so this row is a defect with a follow-up, not a limit. See "Measurement of the four deferred rows". |
+| `pitch-map.sqf` 77 entries | `inheritsFrom` returns the parent class, and each generated state names its vanilla move there. The 77 map names exist in no shipped pack: 0 matches in `releases/dr-3.7.1.zip` and `brm335=0 brm341=0 brm344=0` in the built pack. | **Measured**, then **Removed** in 2d420d0: the dump shows `INHERIT\|C\|DRNative1031\|parent=AmovPercMstpSrasWrflDnon` and no own property naming the source. The map was dead in the shipped build and its gate patch is declared nowhere, so the map and every reader of it are gone. A custom pose is a state the loaded config declares, captured in the `M367` page and played by name. |
 | `animation.sqf:110-113` seat clips | `configProperties` can list the passenger clips. The pose slot is the array index, so any reordering or addition moves every pose to the wrong seat. | Removed: the table, the pose pack and the caller are gone. The clips are not read and no pose is chosen. |
 | `animation.sqf:142` downed clip words | `CfgMoves` documents `actions`, and the dump separates the states: `DeadActions` against `RifleStandActions`, 17 and 16 own properties, 80 inherited each, 26 differences. | **Now config**, **Implemented** in b10564f: four action groups cover the downed family, the word match stays for a state with no `actions`, and the counts above are the evidence. |
 | `animation.sqf:158` reload and throw words | No property names reload. The measured reload clip declares 9 own properties and shares `mask=handsWeapon` with a control gesture. The throw clip carries `mask=Throwing` and `soundOverride=grenade_throw`. | **Now config for throw, word match for reload**, **Implemented** in ed56a14: the throw test reads the two properties, and reload keeps the word match because the clip carries no equivalent. |
@@ -539,12 +541,13 @@ surfaces the run measured, because the firing sites produced only four of them.
 
 | Follow-up | Site | What the measurement gives it | Why it is not done here |
 | --- | --- | --- | --- |
-| Replace `pitch-map.sqf` with an `inheritsFrom` walk | `pitch.sqf:19`, `pitch-map.sqf:1` | Every generated state names its vanilla move as its parent, and the 77 map names exist in no shipped pack | The walk changes pose selection, so it needs a visual and playback measurement |
+| `pitch-map.sqf` replacement closed by removal | `pitch.sqf:19`, `pitch-map.sqf:1` | Every generated state names its vanilla move as its parent, the 77 map names exist in no shipped pack, and no shipped build declares the patch that loaded the map | Closed in 2d420d0 the other way: the map and its readers are removed, so no walk replaces it. A custom pose is a declared state captured in the `M367` page |
 
 Three follow-ups this section first opened are closed in #124: `b10564f` reads
 `actions`, `ed56a14` tests the throw properties, and `43dcc35` names the
-fallback reason after confirming the key. The pitch-map walk stays open, because
-it changes what the viewer plays.
+fallback reason after confirming the key. The pitch-map follow-up is closed by
+removal in 2d420d0: the map and every reader of it are gone, so no walk
+replaces it.
 
 
 ## Third pass: three measured runtime facts

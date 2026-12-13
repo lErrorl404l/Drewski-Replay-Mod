@@ -11,10 +11,12 @@ const {execFileSync} = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..', '..');
 const DOC = path.join(ROOT, 'docs', 'engine-first-audit.md');
 // Two shapes exist: "**Resolved in <sha>**" keeps the sha inside the bold, and
-// "**Implemented** in <sha>" closes the bold first. Both are cited, and a row
-// that mentions a verdict without a parseable sha fails rather than dropping out.
-const CITATION = /\*\*(?:Resolved in|Implemented\*\* in) ([0-9a-f]{7,40})/;
-const CITATION_ATTEMPT = /(?:Resolved|Implemented).{0,8} in /;
+// "**Implemented** in <sha>" closes the bold first. Both are cited, and so is
+// "**Removed** in <sha>", which proves a row that a change closed by deleting
+// its subject. A row that mentions a verdict without a parseable sha fails
+// rather than dropping out.
+const CITATION = /\*\*(?:Resolved in|Implemented\*\* in|Removed\*\* in) ([0-9a-f]{7,40})/;
+const CITATION_ATTEMPT = /(?:Resolved|Implemented|Removed).{0,8} in /;
 const RUNTIME_FILE = /([A-Za-z0-9_.-]+\.sqf)/;
 
 function git(args) {
