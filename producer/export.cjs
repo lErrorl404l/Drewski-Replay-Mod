@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Worker, workerData, isMainThread, parentPort } = require('node:worker_threads');
 const { exportEntries } = require('./portable/lib/direct.cjs');
+const { MOVE_TABLE_MARKER } = require('./portable/lib/move-pages.cjs');
 const { names, member, unpack } = require('./portable/lib/pbo-runtime.cjs');
 const { digest } = require('./portable/lib/sources.cjs');
 const { prepareData } = require('./portable/lib/prepare-data.cjs');
@@ -147,8 +148,8 @@ async function build(rawMission, source, destination, staging, session) {
         const folder = path.join(staging,'animation',String(g));
         const group = JSON.parse(fs.readFileSync(path.join(folder,'result.json')));
         const pages = JSON.parse(fs.readFileSync(path.join(folder,'page.sqf')));
-        // A leading MT1 element is the move-state table, not an actor schedule.
-        const schedules = Array.isArray(pages[0]) && pages[0][0]==='MT1' ? pages.slice(1) : pages;
+        // A leading marker element is the move-state table, not an actor schedule.
+        const schedules = Array.isArray(pages[0]) && pages[0][0]===MOVE_TABLE_MARKER ? pages.slice(1) : pages;
         for (const [, [moves]] of schedules) for (const move of moves) move[2] = move[2].replace(/^DR365N/,'DR365B0N');
         generated.push(member('replay\\moves\\' + g + '.sqf',JSON.stringify(pages)));
         for (const name of group.recorded) recorded.add(name);

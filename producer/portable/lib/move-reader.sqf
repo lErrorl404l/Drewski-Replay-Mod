@@ -1,10 +1,14 @@
+// The marker the bake writes on a page that carries the engine move-state table.
+// It must equal MOVE_TABLE_MARKER in producer/portable/lib/move-pages.cjs, and
+// producer/tests/move-pages.cjs fails if the two differ.
+#define DRM_MOVE_TABLE_TAG "MT1"
 DRM366_fnc_readMoves={
     private _data=parseSimpleArray (_this call BR116_fnc_readPage);
     private _tag=_data param [0,[]];
     // A page too small to pack keeps the bake's leading table marker, and its
     // schedule is already in the legacy actor form. The marker is the first
     // element, so the tag itself is an array here, not a string.
-    if ((_tag isEqualType []) && {(_tag param [0,""]) isEqualTo "MT1"}) exitWith {_data select [1]};
+    if ((_tag isEqualType []) && {(_tag param [0,""]) isEqualTo DRM_MOVE_TABLE_TAG}) exitWith {_data select [1]};
     if !(_tag in ["M366","M367"]) exitWith {_data};
     // M367 carries the engine move-state table at index 1. The runtime falls back
     // to it when a clip is absent from the viewer's config, so keep it once here
@@ -12,7 +16,7 @@ DRM366_fnc_readMoves={
     // moves tables its capture used, so the key set stays that small.
     if (_tag=="M367") then {
         private _tables=_data param [1,[]];
-        private _defs=missionNamespace getVariable ["BRP_moveDefs",createHashMap];
+        private _tableDefs=missionNamespace getVariable ["BRP_moveDefs",createHashMap];
         if (_tables isEqualType []) then {
             {
                 if (_x isEqualType []) then {
@@ -25,12 +29,12 @@ DRM366_fnc_readMoves={
                                 _states set [toLower (_x select 0),_x];
                             };
                         } forEach _rows;
-                        _defs set [toLower _name,_states];
+                        _tableDefs set [toLower _name,_states];
                     };
                 };
             } forEach _tables;
         };
-        missionNamespace setVariable ["BRP_moveDefs",_defs];
+        missionNamespace setVariable ["BRP_moveDefs",_tableDefs];
     };
     private _at=if (_tag=="M367") then {2} else {1};
     private _defs=_data#_at;private _keys=_data#(_at+1);private _actors=_data#(_at+2);

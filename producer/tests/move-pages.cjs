@@ -4,7 +4,17 @@
 // one. Both hold the same actors, so the runtime reader and the verifier agree.
 // No Arma install, no network.
 const assert = require('node:assert/strict');
-const {encodeMoves, decodeMoves, moveTableOf} = require('../portable/lib/move-pages.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const {MOVE_TABLE_MARKER, encodeMoves, decodeMoves, moveTableOf} = require('../portable/lib/move-pages.cjs');
+
+// (0) The SQF reader carries the tag as a define, because JavaScript and SQF
+// cannot share a constant. This test is the join: a rename on either side fails
+// here instead of splitting the bake and the reader.
+const reader = fs.readFileSync(path.join(__dirname, '../portable/lib/move-reader.sqf'), 'utf8');
+const tag = /#define\s+DRM_MOVE_TABLE_TAG\s+"([^"]*)"/.exec(reader);
+assert.equal(tag && tag[1], MOVE_TABLE_MARKER, 'move-reader.sqf and move-pages.cjs must name the same table tag');
+console.log('PASS: the SQF table tag matches the JavaScript table marker.');
 
 // One actor: a two-knot move and a gesture, the shapes bake writes.
 const schedule = [
@@ -27,7 +37,7 @@ assert.deepEqual(moveTableOf(plain), [], 'M366 has no move-state table');
 console.log('PASS: a page with no table encodes to M366 and decodes to the same actors.');
 
 // (b) With the marker: M367 carries the table, and the actors are identical.
-const marked = encoded([['MT1', TABLE], ...schedule]);
+const marked = encoded([[MOVE_TABLE_MARKER, TABLE], ...schedule]);
 assert.equal(marked[0], 'M367', 'a page with a table must encode to M367');
 assert.deepEqual(moveTableOf(marked), TABLE, 'M367 lost or reordered the move-state table');
 assert.deepEqual(marked[1], TABLE, 'the table must sit at index one');
@@ -38,7 +48,7 @@ console.log('PASS: a page with a table encodes to M367, keeps the table and the 
 
 // The packed form: the carrier must hand the same M367 page back byte for byte.
 const {nativePage, decodeNativePage} = require('../portable/lib/native-carrier.cjs');
-const packed = JSON.parse(Buffer.from(decodeNativePage(nativePage(encodeMoves(JSON.stringify([['MT1', TABLE], ...schedule]))))).toString('utf8'));
+const packed = JSON.parse(Buffer.from(decodeNativePage(nativePage(encodeMoves(JSON.stringify([[MOVE_TABLE_MARKER, TABLE], ...schedule]))))).toString('utf8'));
 assert.equal(packed[0], 'M367', 'the packed page lost its M367 tag');
 assert.deepEqual(moveTableOf(packed), TABLE, 'the packed page lost the move-state table');
 assert.deepEqual(decodeMoves(packed), schedule, 'the packed page changed the actors');
@@ -46,8 +56,6 @@ console.log('PASS: the packed page keeps the M367 tag, the table and the actors.
 
 // Real bytes, not a hand-built array: the page a pre-change converter wrote for
 // the retail fixture capture (converter at f3c1c11, no table in the capture).
-const fs = require('node:fs');
-const path = require('node:path');
 const archived = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/moves-page-m366.json'), 'utf8'));
 assert.equal(archived[0], 'M366', 'the archived fixture is not an M366 page');
 const archivedActors = decodeMoves(archived);
