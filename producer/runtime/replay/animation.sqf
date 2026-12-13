@@ -48,8 +48,11 @@ BRP_fnc_phaseCurve={
 // A clip's loop flag and duration come from the loaded config first. A replay
 // recorded with a mod can name a state the viewer's config does not hold, so
 // the capture's recorded move table is the second source and the fixed 1000 s
-// non-looping default is the third. The rate is the reciprocated playback
-// duration, exactly as the config number is treated, so both sources agree.
+// non-looping default is the third. The config number is the playback speed in
+// cycles per second, so the phase duration is its reciprocal. Zero (a state in
+// neither source) gives 1/(0 max 0.001)=1000 s: arbitrary, but finite and
+// crash-free, and it is the value the replay shipped with. 1e9 and above is the
+// engine's static sentinel, not a speed, so it also falls to that default.
 BRP_fnc_clipMeta={
     params ["_cfgRoot","_clip"];
     private _key=_cfgRoot+":"+_clip;
@@ -63,14 +66,21 @@ BRP_fnc_clipMeta={
         private _table=(missionNamespace getVariable ["BRP_moveDefs",createHashMap]) getOrDefault [toLower _cfgRoot,createHashMap];
         private _row=_table getOrDefault [toLower _clip,[]];
         _source="default";
-        if (count _row>0) then {
-            _speed=_row select 2; _loop=_row select 3; _source="recorded";
+        // A recorded row is [name,file,speed,looped]. A short or malformed row
+        // falls to the default instead of raising.
+        if ((_row isEqualType []) && {count _row>=4}) then {
+            _speed=_row param [2,0]; _loop=_row param [3,false]; _source="recorded";
+        } else {
+            _speed=0; _loop=false;
         };
     };
+    private _found=_source;
+    private _sentinel=_speed>=1e9;
+    if (_sentinel) then {_speed=0; _loop=false; _source="default";};
     private _duration=if (_speed<0) then {-_speed} else {1/(_speed max 0.001)};
     _meta=[_loop,_duration];
     BRP_clipConfig set [_key,_meta];
-    diag_log format ["DREWSKI_CLIP|state=%1|source=%2|rate=%3",_clip,_source,_duration];
+    diag_log format ["DREWSKI_CLIP|state=%1|source=%2|found=%3|duration=%4|sentinel=%5",_clip,_source,_found,_duration,_sentinel];
     _meta
 };
 BRP_fnc_posePhase={
@@ -219,14 +229,14 @@ BRP_fnc_animate={
         if (count _handoff==2) then {
             // Capture offset once, then decay it instead of freezing the old phase.
             private _offset=(_handoff select 0)-_phase;
-            private _loop=([_moves,_anim] call BRP_fnc_clipMeta) select 0;
+            private _meta=[_moves,_anim] call BRP_fnc_clipMeta;
+            private _loop=_meta select 0;
             if (_loop && {_offset>0.5}) then {_offset=_offset-1;};
             if (_loop && {_offset< -0.5}) then {_offset=_offset+1;};
             _handoff pushBack _offset;
             // The previous fixed 240 ms correction could reverse a walking cycle.
             // Bound correction speed to half the nominal cycle rate (smoothstep's
             // maximum derivative is 1.5), while keeping the first pose continuous.
-            private _meta=BRP_clipConfig getOrDefault [_moves+":"+_anim,[false,1]];
             _handoff pushBack (240 max (3000*abs _offset*(_meta select 1)/(_speed max 0.05)));
             _o setVariable ["BRP_phaseHandoff",_handoff];
         };

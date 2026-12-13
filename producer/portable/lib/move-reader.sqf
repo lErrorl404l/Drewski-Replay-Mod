@@ -8,15 +8,28 @@ DRM366_fnc_readMoves={
     if !(_tag in ["M366","M367"]) exitWith {_data};
     // M367 carries the engine move-state table at index 1. The runtime falls back
     // to it when a clip is absent from the viewer's config, so keep it once here
-    // and do not parse the page a second time.
+    // and do not parse the page a second time. A replay carries the one or two
+    // moves tables its capture used, so the key set stays that small.
     if (_tag=="M367") then {
+        private _tables=_data param [1,[]];
         private _defs=missionNamespace getVariable ["BRP_moveDefs",createHashMap];
-        {
-            _x params ["_table","","_rows"];
-            private _states=createHashMap;
-            {_states set [toLower (_x select 0),_x];} forEach _rows;
-            _defs set [toLower _table,_states];
-        } forEach (_data#1);
+        if (_tables isEqualType []) then {
+            {
+                if (_x isEqualType []) then {
+                    private _name=toLower (_x param [0,""]);
+                    private _rows=_x param [2,[]];
+                    if (_name!="" && {_rows isEqualType []}) then {
+                        private _states=createHashMap;
+                        {
+                            if ((_x isEqualType []) && {count _x>0}) then {
+                                _states set [toLower (_x select 0),_x];
+                            };
+                        } forEach _rows;
+                        _defs set [_name,_states];
+                    };
+                };
+            } forEach _tables;
+        };
         missionNamespace setVariable ["BRP_moveDefs",_defs];
     };
     private _at=if (_tag=="M367") then {2} else {1};
