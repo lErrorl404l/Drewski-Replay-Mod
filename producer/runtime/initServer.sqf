@@ -94,9 +94,10 @@ BR102_fnc_seekPlan={
 // keeps running, and a server that has never had one is never touched: this
 // handler only runs on a disconnect.
 // No view distance is read or restored here. View distance is a client
-// setting: a dedicated server states none, and reading objectViewDistance on
-// it is an error that stops this file at that line, which left the handler
-// below unregistered on every hosted replay.
+// setting: a dedicated server states none. The removed line called a
+// command that does not exist, so it failed on every host and left the
+// handler below unregistered on every hosted replay. The real command is
+// getObjectViewDistance, and it only reads the value.
 addMissionEventHandler ["HandleDisconnect",{
     // The numeric id is not stated: a Number above 16777216 loses precision
     // and prints in scientific notation, so it names nothing in the log. The
