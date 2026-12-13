@@ -6,8 +6,19 @@ DRM366_fnc_readMoves={
     // element, so the tag itself is an array here, not a string.
     if ((_tag isEqualType []) && {(_tag param [0,""]) isEqualTo "MT1"}) exitWith {_data select [1]};
     if !(_tag in ["M366","M367"]) exitWith {_data};
-    // M367 carries the engine move-state table at index 1. The runtime evaluator
-    // consumes only the schedule, so the table is read past and needs no work here.
+    // M367 carries the engine move-state table at index 1. The runtime falls back
+    // to it when a clip is absent from the viewer's config, so keep it once here
+    // and do not parse the page a second time.
+    if (_tag=="M367") then {
+        private _defs=missionNamespace getVariable ["BRP_moveDefs",createHashMap];
+        {
+            _x params ["_table","","_rows"];
+            private _states=createHashMap;
+            {_states set [toLower (_x select 0),_x];} forEach _rows;
+            _defs set [toLower _table,_states];
+        } forEach (_data#1);
+        missionNamespace setVariable ["BRP_moveDefs",_defs];
+    };
     private _at=if (_tag=="M367") then {2} else {1};
     private _defs=_data#_at;private _keys=_data#(_at+1);private _actors=_data#(_at+2);
     _actors apply {

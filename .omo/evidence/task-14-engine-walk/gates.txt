@@ -1,0 +1,58 @@
+### node validation/check-runtime-sqf.cjs
+  error      0
+  warning    0
+  help       0
+
+Result: PASS (0 unlisted errors, 0 accepted)
+### node producer/tests/cli.cjs
+PASS: an unwritable input folder falls back to ./replays and says so.
+PASS: CLI parity suite complete.
+### node producer/tests/decode.cjs --engine pwsh
+sessions 2
+malformed 0
+combined 3cba1d16b0e8f70601d95efa1c179c3c0ab7084b1fe33758dfcf1be786863a3c
+### node producer/tests/move-pages.cjs
+PASS: the packed page keeps the M367 tag, the table and the actors.
+PASS: the archived M366 page from the pre-change converter decodes.
+### node scripts/tests/mission-files.cjs
+PASS: an oversized member is refused before writing.
+PASS: an edit during packing is reported, not packed.
+### node scripts/tests/install-preview.cjs
+install-preview: 28 checks pass
+### node recorder/tests/check-capture.cjs
+Move page check skipped: no exported replay PBO was given.
+{"archiveRecords":5933,"richMotion":218,"visualRevisions":22,"soldierClass":"B_Soldier_F","vehicleClass":"C_Offroad_01_F","downMs":4674,"recoveryMs":6700,"build":"222.154089","ace":false,"longIdentifiers":[],"moveTableName":"CfgMovesMaleSdr","moveStateRows":5575,"modMoveStates":0,"modMoveSample":[],"movePageTag":null,"movePageRows":0,"movePageActors":0,"movePageCount":0}
+
+### pwsh -File recorder/tests/Test-Install-Linux.ps1
+Payload digest: 4d98b4eaddd893cbbca2ba86515fb07ead9f4958f5afba97b7cbd42f4aff6769 (20 files).
+PASS: preview list, install, payload bytes, idempotent reinstall, no backslash paths, case-fold refusal, customized file protection, redirected folder refusal, upgrade hashes current.
+
+### pwsh -File validation/Test-MoveReader.ps1 (no mods and with @rhsusf)
+8:49:30 "PHASE|state=RHS_HMMWV_Driver|t0=0|t3000=0"
+8:49:30 "PHASE|state=DR_SyntheticSlow|t0=0|t3000=0.0999999"
+8:49:30 "RESOLVE|root=CfgMovesMaleSdr|state=AmovPercMstpSnonWnonDnon|loop=true|rate=1e-10|want=1e-10|ok=true"
+8:49:30 "RESOLVE|root=CfgMovesMaleSdr|state=RHS_HMMWV_Driver|loop=true|rate=1e-10|want=1e-10|ok=true"
+8:49:30 "RESOLVE|root=CfgMovesProbe|state=DR_SyntheticClip|loop=true|rate=120|want=120|ok=true"
+8:49:30 "RESOLVE|root=CfgMovesProbe|state=DR_SyntheticSlow|loop=true|rate=1.42857|want=1.42857|ok=true"
+8:49:30 "RESOLVE|root=CfgMovesMaleSdr|state=DR_NoSuchState_Xyz|loop=false|rate=1000|want=1000|ok=true"
+8:49:30 "DREWSKI_CLIP|state=AmovPercMstpSnonWnonDnon|source=config|rate=1e-10"
+8:49:30 "DREWSKI_CLIP|state=RHS_HMMWV_Driver|source=recorded|rate=1e-10"
+8:49:30 "DREWSKI_CLIP|state=DR_SyntheticClip|source=recorded|rate=120"
+8:49:30 "DREWSKI_CLIP|state=DR_SyntheticSlow|source=recorded|rate=1.42857"
+8:49:30 "DREWSKI_CLIP|state=DR_NoSuchState_Xyz|source=default|rate=1000"
+8:49:30 "CFG|state=RHS_HMMWV_Driver|speed=0"
+PASS: M367, M366, the unpacked MT1 page, an unknown tag and a page naming a mod state all execute in the engine, and the clip resolver takes the config, the recorded table and the default in that order.
+8:49:44 "PHASE|state=RHS_HMMWV_Driver|t0=0|t3000=0"
+8:49:44 "PHASE|state=DR_SyntheticSlow|t0=0|t3000=0.0999999"
+8:49:44 "RESOLVE|root=CfgMovesMaleSdr|state=AmovPercMstpSnonWnonDnon|loop=true|rate=1e-10|want=1e-10|ok=true"
+8:49:44 "RESOLVE|root=CfgMovesMaleSdr|state=RHS_HMMWV_Driver|loop=true|rate=1e-10|want=1e-10|ok=true"
+8:49:44 "RESOLVE|root=CfgMovesProbe|state=DR_SyntheticClip|loop=true|rate=120|want=120|ok=true"
+8:49:44 "RESOLVE|root=CfgMovesProbe|state=DR_SyntheticSlow|loop=true|rate=1.42857|want=1.42857|ok=true"
+8:49:44 "RESOLVE|root=CfgMovesMaleSdr|state=DR_NoSuchState_Xyz|loop=false|rate=1000|want=1000|ok=true"
+8:49:44 "DREWSKI_CLIP|state=AmovPercMstpSnonWnonDnon|source=config|rate=1e-10"
+8:49:44 "DREWSKI_CLIP|state=RHS_HMMWV_Driver|source=config|rate=1e-10"
+8:49:44 "DREWSKI_CLIP|state=DR_SyntheticClip|source=recorded|rate=120"
+8:49:44 "DREWSKI_CLIP|state=DR_SyntheticSlow|source=recorded|rate=1.42857"
+8:49:44 "DREWSKI_CLIP|state=DR_NoSuchState_Xyz|source=default|rate=1000"
+8:49:44 "CFG|state=RHS_HMMWV_Driver|speed=1e+10"
+PASS: M367, M366, the unpacked MT1 page, an unknown tag and a page naming a mod state all execute in the engine, and the clip resolver takes the config, the recorded table and the default in that order.

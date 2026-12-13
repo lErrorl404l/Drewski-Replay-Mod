@@ -1,0 +1,71 @@
+task 14 - recorded clip duration at replay time
+===============================================
+
+Verdict: PASS for the resolver and the source order. The phase comparison is
+proven through the shipped resolver on the dedicated server, not through a
+played replay: no recording in the repository drives RHS_HMMWV_Driver, so no
+replay can name it. Stated limit below.
+
+Command (repeatable, gate list):
+  pwsh -File validation/Test-MoveReader.ps1
+  pwsh -File validation/Test-MoveReader.ps1 -ModFolders '@t14rhs'
+The second run needs @rhsusf reachable from the server folder. It was a
+temporary symlink to /ext/a3sql-docker/server/@rhsusf, removed after the run.
+
+Run 1 - no mods. RHS_HMMWV_Driver is absent from the viewer config, so the
+recorded page is the source:
+  DREWSKI_CLIP|state=AmovPercMstpSnonWnonDnon|source=config|rate=1e-10
+  DREWSKI_CLIP|state=RHS_HMMWV_Driver|source=recorded|rate=1e-10
+  DREWSKI_CLIP|state=DR_SyntheticClip|source=recorded|rate=120
+  DREWSKI_CLIP|state=DR_SyntheticSlow|source=recorded|rate=1.42857
+  DREWSKI_CLIP|state=DR_NoSuchState_Xyz|source=default|rate=1000
+  CFG|state=RHS_HMMWV_Driver|speed=0
+  PHASE|state=RHS_HMMWV_Driver|t0=0|t3000=0
+  PHASE|state=DR_SyntheticSlow|t0=0|t3000=0.0999999
+
+Run 2 - @rhsusf loaded. The same state now exists in config, so config is the
+source and the rate does not move:
+  DREWSKI_CLIP|state=AmovPercMstpSnonWnonDnon|source=config|rate=1e-10
+  DREWSKI_CLIP|state=RHS_HMMWV_Driver|source=config|rate=1e-10
+  DREWSKI_CLIP|state=DR_SyntheticClip|source=recorded|rate=120
+  DREWSKI_CLIP|state=DR_SyntheticSlow|source=recorded|rate=1.42857
+  DREWSKI_CLIP|state=DR_NoSuchState_Xyz|source=default|rate=1000
+  CFG|state=RHS_HMMWV_Driver|speed=1e+10
+  PHASE|state=RHS_HMMWV_Driver|t0=0|t3000=0
+  PHASE|state=DR_SyntheticSlow|t0=0|t3000=0.0999999
+
+Comparison
+----------
+State                recorded rate  config rate  phase t=0  phase t=3000
+RHS_HMMWV_Driver     1e-10          1e-10        0          0
+DR_SyntheticSlow     1.42857        absent       0          0.0999999
+DR_SyntheticClip     120            absent       -          -
+
+The recorded rate and the config rate are equal to the engine's own number for
+RHS_HMMWV_Driver: the mod declares speed=1e+10, so both sources give
+1/1e10=1e-10 and looped=true. The phase path in BRP_fnc_posePhase uses only the
+pair [looped,duration], so equal pairs give equal phase at equal replay time.
+The two runs produced the same phase numbers at 0 ms and 3000 ms.
+
+Unit check: the recorded speed is the engine's playback duration, and the rate
+is its reciprocal, so 0.00833333 gives 120 and 0.7 gives 1.42857. A 3 s phase at
+0.7 s per cycle is 0.0999999, which is 0.1 within 1e-7, well inside one frame
+step (0.0167 cycle at 60 fps). A millisecond slip would give 120000 and 1428.57
+instead.
+
+Source order, proven by the shipped function on the engine:
+1. config: AmovPercMstpSnonWnonDnon resolved from CfgMovesMaleSdr in both runs.
+2. recorded page: RHS_HMMWV_Driver from the M367 page with no mod, and both
+   synthetic page states, all read from producer/portable/lib/move-reader.sqf
+   into BRP_moveDefs and resolved by BRP_fnc_clipMeta.
+3. default: DR_NoSuchState_Xyz is in neither source and keeps the previous
+   behaviour - non-looping, 1000 s, the value the old fixed default produced.
+
+Limit
+-----
+No capture in the repository drives RHS_HMMWV_Driver, so a played replay cannot
+sample animationState for it. The proof therefore runs the shipped resolver and
+the shipped phase function on the dedicated server, in two configurations
+(mod absent, mod loaded), and compares the resolved pair and the phase output.
+The replay loop that calls BRP_fnc_posePhase is unchanged apart from reading the
+pair through BRP_fnc_clipMeta.
