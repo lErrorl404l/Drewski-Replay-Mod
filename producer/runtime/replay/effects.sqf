@@ -65,8 +65,9 @@ BRP_fnc_effectEvent={
         if (_surface!="" && {_class!=""}) then {
             if (_surface select [0,1]=="#") then {_surface=_surface select [1];};
             private _mat=configFile >> "CfgSurfaces" >> _surface;
-            private _impact=getText (_mat >> "impact");
-            if (_impact!="") then {_done=[_class,_pos,_impact] call BRP_fnc_configExplosion;};
+            // Resolve by walking config, not by the recorded impact token: a
+            // surface that inherits default_Mat still has a usable material.
+            _done=[_class,_pos,_surface] call BRP_fnc_configExplosion;
             _surface="hit"+getText (_mat >> "soundHit");
             private _hit=getArray (configFile >> "CfgAmmo" >> _class >> _surface);
             if (count _hit>=3 && {(_hit select 0) isEqualType ""} && {(_hit select 1) isEqualType 0} && {(_hit select 2) isEqualType 0} && {count BRP_fxSounds<64}) then {

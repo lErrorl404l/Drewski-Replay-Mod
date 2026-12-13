@@ -289,7 +289,7 @@ implemented where the property or command is documented there.
 | `vehicle.sqf:56` door leaves | `animateDoor` documents `CfgVehicles >> AnimationSources` with the `door` controller, and the file already walks it at line 51. | **Resolved in 5c58077**: the leaf channels come from `AnimationSources`, and the four names run only when the vehicle declares none. |
 | `effects.sqf:220` tracer colour | The tint comes from the ammo `model` basename, reproduced at `weapons_f` line 4106: `B_762x51_Tracer_Red >> model` is `\A3\Weapons_f\Data\bullettracer\tracer_red`, and the green round differs in that property alone. | **Resolved in 3a16eef**: the tint comes from the ammo `model` basename, measured at `weapons_f` line 4106. Limit: `shell_tracer_red`, `shell_tracer_green` and `shell_tracer_yellow` are not mapped, so cannon tracers stay amber. |
 | `dust.sqf:116-117, 134-141, 189` dust table selection | Five tables exist, `CfgDustEffectsCar` among them, and each holds `Both`, `Left` and `Right`. `leftDustEffects` and `DustEffects` are declared on `CfgVehicles >> Car`. `rightDustEffects` is the sibling array, seen only as an inherited value on a vehicle, and its declaring class was not queried. `CfgDustEffectsCar >> Left` carries the surface keys, `Default` among them. | **Closed as a measured limit**, with the config read merged in 90b719c. The runtime reads `leftDustEffect` and `rightDustEffect` first, sends each side that resolves to no particle class to the `leftDustEffects` or `rightDustEffects` array for its surface, then to the table, and logs the chosen set once per class plus the table once when the table supplies a side. Limit one: the effect does not emit on this build, because the names the dust configuration gives are wrappers at config root and the resolver looks for them in `CfgCloudlets`. All six are `isClass` at root and not in `CfgCloudlets`, and their children name the particle classes (measured in `ae1b72e`: `LDustEffects` is `isClass` at config root, not a `CfgCloudlets` class, with 14 root children of type `LeftDust1` and no resolver type), so a lookup on `configFile >> <name>` would resolve: the mapping step is wrong in namespace, not missing. `CfgCloudlets` holds 1,232 classes, 15 of them with child classes, and none of the 15 resolves through `BRP_fnc_dustType` (measured in `ae1b72e`: 1,232 `CfgCloudlets` classes, 15 of them with child classes, 0 resolvable), so no emitter is created for a retail class. The emitters a run does show are not attributable to a class: two were nearest the probe class at 54 m and 55 m (measured in `ae1b72e`: 2 emitters, the nearest being `BRP_dustOneSided_F#9000` at 54 m and 55 m), so no emission claim rests on them. Limit two: no land-vehicle class omits both scalars, so the no-scalar arm never runs. 0 of 583 land-vehicle classes in `CfgVehicles` do (measured in `80b4774`: 8,486 `CfgVehicles` classes, 583 land-vehicle classes, 0 without both scalars). What runs on retail content is the per-side array fallback, because the declared scalar names resolve to nothing. The table supplies a side only when its array does not. Limit three: the 300 ms puff throttle compares against the previous frame's state, so a puff needs a frame gap of 300 ms or more, which a 20 Hz run does not have. The per-side rule is proved with an injected class that declares one scalar and both arrays: its pair is `["CircleDustBig","CraterDustSmall"]`, the declared side from the scalar and the other side from its array, and on `#GdtBeach` the array side resolves to the surface key rather than `Default` (measured in `ae1b72e`: on `#GdtBeach`, surface `gdtbeach`, key type `CraterDustSmall`, default type `DustMan`). |
-| `config-effects.sqf:48` fallback particle | The surface `impact` value and `CfgAmmo >> HitEffects` are both config. The key is correct, 620 of 856 retail pairs carry none, and 234 resolve to surface-driven classes. | **Measured**, **Implemented** in 43dcc35: the fallback stays, the code names its reason, and the firing run measured 854 of 856 pairs falling back with both real rifle rounds. |
+| `config-effects.sqf:48` fallback particle | The surface `impact` value and `CfgAmmo >> HitEffects` are both config. The key is correct, 620 of 856 retail pairs carry none, and 234 resolve to surface-driven classes. | **Superseded by the fourth pass**: the key was correct and the two misses are now derived and rendered. The runtime reads the surface class, derives a key from `soundHit` and `character`, and builds a particle array from the cloudlet expressions. The same 856 pairs fall back 854 times before and 0 times after. `43dcc35` remains the change that named the reason. |
 | `native-explosions.sqf:48, 55` simulation list | The index records `timeToLive` only as element 0 of `getShotInfo`, "effectiveTimeToLive", for a live projectile, not as a `CfgAmmo` property. The config answers anyway: the engine dump measured `GrenadeHand` 6 and `SmokeShell` 60 with a `configProperties` query on each class, and the probe resolved `SmokeShell` 60, `GrenadeHand` 10 (its 6 below the floor) and `TimeBombCore` 10 (declared 0). Of 1,040 `CfgAmmo` classes, the 37 that declare no `timeToLive` are all sub-configuration tables with an empty `simulation`, so every round inherits one. | **Implemented** in 5ffb51b: the three-simulation special case and the literal 10 are gone, replaced by `(getNumber (_cfg >> "timeToLive")) max 10`. Reads the same property for every round; the one vanilla duration that changes is `LightningBolt`, 10 s to 360 s. |
 | `missiles.sqf:38` simulation list | Same as above. | **Implemented** in 5ffb51b: no lifetime site exists here, so the list keeps routing to `native-explosions.sqf`. |
 | `launcher-smoke.sqf:19` back-blast cloudlets | `CfgWeapons >> <launcher> >> GunParticles >> effect1 >> effectName` names the effect set, `RocketBackEffectsRPGNT` on `launch_RPG32_F` and `RocketBackEffectsNLAWNT` on `launch_NLAW_F`, measured on Arma 3 2.22 in the engine walk. | **Implemented** in f3c1c11: the runtime reads the effect set from the row's launcher class, maps it by the family rule (an effect name that contains `nlaw` picks `RocketBacksmokeNLAW`, anything else picks `RocketBacksmokeRPG`), falls back to the ammunition class name when the launcher declares no `GunParticles` entry, and to `RocketBacksmokeRPG` when nothing resolves. Limit: the effect-set to cloudlet step is engine-side, because `effectName` is an effect set the engine resolves and not a `CfgCloudlets` class, so a literal pair remains. The probe measured 89 launcher classes: 37 declare `GunParticles`, 37 resolve through the inherited read, and 52 fall back to the ammunition name. No retail launcher keeps its entries only through inheritance (`ownEmptyInheritFilled=0`), so the inherited read is defensive on the retail config and the gap it closes is a mod's. The fallback was measured on a real pair, `RocketPods` with `7Rnd_Rocket_04_HE_F` (`Rocket_04_HE_F`), which logs `source=ammo`. |
@@ -595,6 +595,135 @@ amount). The fallback therefore stays, and the code now names the reason it is
 taken: `Drewski Replay Mod impact effect: <ammo> key=default_Mat-token ...` and
 `... layers=0 standalone=false ...`.
 
+
+## Fourth pass: the impact effect is resolved by a config walk
+
+The two causes named above are now handled. `BRP_fnc_configExplosion` reads the
+surface class, not only its `impact` token, and derives a material and a
+particle array when the config gives none.
+
+### What the retail config holds
+
+Measured on the local dedicated server, build 2.22.154089. The mission dumped
+`CfgSurfaces`, every `HitEffects` key of every ammo class and the particle
+array of every effect class. The dump is 5 179 log lines.
+
+```
+CFGS|surfaces=145|defaultClass=true
+DEFAULT|impact|default_Mat
+DEFAULT|character|Empty
+TOKENS|count=8|list=[["hitWater","hitVirtual","hitConcrete","HitGroundRed","hitGroundHard","hitGroundSoft","default_Mat","hitGroundRed"],...]
+EFFECTSET|ammo=515|effects=51|names=ImpactMetal,ImpactConcrete,ImpactLeavesGreen,...
+COVER|token=hitGroundSoft|ammo=161|total=515
+COVER|token=default_Mat|ammo=47|total=515
+```
+
+Every surface names eight tokens at most. The surfaces in scope are
+`GdtSoil` and `GdtSeabed`, and both inherit `impact=default_Mat` with
+`character=Empty`. They do declare a sound word: `soundHit=soft_ground` for
+`GdtSoil` and `soundHit=hard_ground` for `GdtSeabed`. Nearby surfaces with the
+same word name a real token:
+
+```
+SURF|GdtSoil|impact=default_Mat|character=Empty|soundHit=soft_ground|dust=0.5
+SURF|GdtBeach|impact=hitGroundSoft|character=Empty|soundHit=soft_ground|dust=0.5
+SURF|GdtSeabed|impact=default_Mat|character=SeabedClutter|soundHit=hard_ground|dust=0.75
+SURF|GdtRock|impact=hitGroundHard|character=Empty|soundHit=hard_ground|dust=0.5
+```
+
+The effect classes hold no expressions at the layer. The layer declares only
+`type`, `position`, `lifeTime`, `intensity` and `interval`:
+
+```
+LAYER|bin\config.bin/ImpactEffectsSmall/ImpactDust1|ImpactDust1|parent=
+LAYERPROP|ImpactDust1|type|ImpactDust2
+```
+
+The expressions live in the `CfgCloudlets` class the layer names, and they use
+a fixed set of event values:
+
+```
+CLOUDPROP|.../ImpactDust2/lifeTime|lifeTime|1 + (4.2 * dustness)
+CLOUDPROP|.../ImpactDust2/moveVelocity|moveVelocity|["(surfNormalX / 2) * inSpeed / 250 * 0.9",...]
+CLOUDPROP|.../ImpactDust2/color|color|[[0.2,0.175,0.15,"(0.3 * dustness) + 0.05"],...]
+CLOUDPROP|.../ImpactSparks2/size|size|["0.05 + intensity * 0.1","0.05 + intensity * 0.08",0]
+```
+
+A count over every cloudlet array in the dump gives the full set: `inSpeed`
+192 uses, `surfNormalX/Y/Z` 67 each, `inDirX/Y/Z` 40 each, `dustness` 39,
+`outSpeed` 3, `outDirX/Y/Z` 1 each, `intensity` 192.
+
+### How each value is obtained
+
+| Value | Source | Recording change |
+| --- | --- | --- |
+| `dustness` | `CfgSurfaces >> <surface> >> dust` | none |
+| `intensity` | the effect layer's own `intensity` | none |
+| `sky`-free normal | `surfaceNormal` at the impact point | none |
+| `inSpeed` | `CfgAmmo >> <ammo> >> typicalSpeed`, then `initSpeed` | none |
+| `inDir`, `outDir` | the terrain normal, negated | none |
+| `outSpeed` | the same speed as `inSpeed` | none |
+
+No recording change is required. The terrain normal replaces the hit normal,
+because `surfaceType` already documents that it returns the ground under an
+object. A hit normal on a wall is the one value the record would need, and no
+surface token reaches a wall effect in the sweep, so it is not opened here.
+
+### The resolution order, with a counter per branch
+
+`BRP_fnc_impactKey` walks config in this order. It never uses a static table:
+
+| Branch | Rule | Pairs |
+| --- | --- | --- |
+| `own` | the surface's `impact` token, when the ammo declares that key | 218 |
+| `derive-word` | the ammo key that shares words with the surface's `soundHit` and `character` | 218 |
+| `derive-single` | the one key the ammo declares, when the surface has no token | 316 |
+| `derive-first` | the ammo's first key, when no word matches | 104 |
+| `none` | the ammo declares no non-empty key | 0 |
+
+A key with an empty value is dropped before the walk, because it draws
+nothing. `BRP_fnc_impactPlan` caches the result per ammo and surface pair, and
+the cache held all 856 pairs after the sweep.
+
+### Before and after over the same 856 pairs
+
+The harness is `build-out/impact2`. It enumerates 214 ammo classes and the four
+surfaces the first measured run reported, so both rows count the same pairs. It
+runs the runtime at `HEAD` first, then this tree, in one session, and deletes
+each source as it counts it.
+
+```
+SWEEP|S|ammo=214|surfaces=4|rows=856
+SWEEP|BEFORE|summary|ammo=214|rows=856|fallback=854|share=99.77
+SWEEP|AFTER|summary|ammo=214|rows=856|fallback=0|share=0
+BRANCH|own|218
+BRANCH|derive-single|316
+BRANCH|derive-first|104
+BRANCH|derive-word|218
+MODE|class|328
+MODE|params|528
+RESOLVED|own|218
+RESOLVED|derive-single|316
+RESOLVED|derive-first|104
+RESOLVED|derive-word|218
+CACHE|entries=856
+```
+
+`MODE|class` counts rows whose layers were all set by `setParticleClass`.
+`MODE|params` counts rows that needed one or more `setParticleParams` arrays.
+The first impact of each branch logs the effect and the layer count once:
+
+```
+DREWSKI_IMPACT|branch=derive-word|ammo=B_127x99_Ball|surface=GdtSoil|key=hitGroundSoft|effect=ImpactEffectsSmall|layers=7|made=7|mode=params
+DREWSKI_IMPACT|branch=own|ammo=B_127x99_Ball|surface=GdtBeach|key=hitGroundSoft|effect=ImpactEffectsSmall|layers=7|made=7|mode=params
+DREWSKI_IMPACT|branch=derive-single|ammo=M_NLAW_AT_F|surface=GdtSoil|key=hitWater|effect=ImpactEffectsWaterRocket|layers=1|made=1|mode=class
+```
+
+A made count of seven is seven particle sources. That is the evidence for this
+change. No screenshot claim is made.
+
+The fallback stays at every branch: if no layer is made, `BRP_fnc_impact`
+draws the neutral dust exactly as before.
 
 ## Verified signatures
 
