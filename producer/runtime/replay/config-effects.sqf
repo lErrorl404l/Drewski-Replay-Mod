@@ -143,6 +143,44 @@ BRP_fnc_evalNumber={
             };
         };
     } forEach (keys _vars);
+    // The engine's config expressions map a number through a two-key range:
+    // "hit interpolate [0,40,0,40]". The engine clamps the input to the first
+    // pair and scales it onto the second, so the pair is resolved here from the
+    // substituted value and the arithmetic that remains is plain.
+    private _words=toLower _src;
+    private _at=_words find "interpolate";
+    private _resolved=0;
+    while {_at>=0 && {_resolved<8}} do {
+        _resolved=_resolved+1;
+        private _tail=_src select [_at,count _src-_at];
+        private _openAt=_tail find "[";
+        private _open=if (_openAt>=0) then {_at+_openAt} else {-1};
+        private _closeAt=if (_open>=0) then {(_src select [_open,count _src-_open]) find "]"} else {-1};
+        private _close=if (_closeAt>=0) then {_open+_closeAt} else {-1};
+        private _stop=_at-1;
+        while {_stop>=0 && {("0123456789.- " find (_src select [_stop,1]))>=0}} do {_stop=_stop-1};
+        private _left=trim (_src select [_stop+1,_at-_stop-1]);
+        private _pair=if (_open>=0 && {_close>_open}) then {_src select [_open,_close-_open+1]} else {""};
+        private _clean=count _pair>2;
+        {
+            if ((_clean) && {("0123456789.-, []" find toString [_x])<0}) then {_clean=false};
+        } forEach (toArray _pair);
+        private _values=[];
+        if (_clean) then {_values=((_pair select [1,(count _pair)-2]) splitString ",") apply {parseNumber _x};};
+        private _good=_clean && {count _values==4} && {(_values select 0)!=(_values select 1)};
+        private _number=parseNumber _left;
+        if (_good && {_left!=""} && {_number==_number} && {(_left select [0,1])!="-" || {count _left>1}}) then {
+            private _t=((_number-(_values select 0))/((_values select 1)-(_values select 0))) max 0 min 1;
+            private _out=(_values select 2)+(_t*((_values select 3)-(_values select 2)));
+            _src=(_src select [0,_stop+1])+(str _out)+(_src select [_close+1]);
+        } else {
+            // The word survives, so the expression is refused below and the
+            // caller keeps its fallback.
+            _resolved=8;
+        };
+        _words=toLower _src;
+        _at=_words find "interpolate";
+    };
     private _legal="0123456789.+-*/() e";
     private _bad=false;
     {
@@ -246,25 +284,30 @@ BRP_fnc_particleSource={
     _ps
 };
 // Event values: the terrain normal is read at the impact point, the dust amount
-// from the surface, the speed from the ammo's own declared muzzle speed. The
-// recording carries none of the three, so they are derived, not recorded.
+// from the surface, the speed from the ammo's own declared muzzle speed, and the
+// severity from the impact record. The recording carries none of the first three,
+// so they are derived; severity is recorded because no query returns it.
 BRP_fnc_impactVars={
-    params ["_surface","_ammo","_pos"];
+    params ["_surface","_ammo","_pos",["_hit",-1]];
     private _normal=surfaceNormal (ASLToAGL _pos);
     private _speed=getNumber (configFile >> "CfgAmmo" >> _ammo >> "typicalSpeed");
     if (_speed<=0) then {_speed=getNumber (configFile >> "CfgAmmo" >> _ammo >> "initSpeed")};
     private _dust=getNumber (configFile >> "CfgSurfaces" >> _surface >> "dust");
     private _dir=[-(_normal select 0),-(_normal select 1),-(_normal select 2)];
-    createHashMapFromArray [
+    private _vars=createHashMapFromArray [
         ["surfNormalX",(_normal select 0)],["surfNormalY",(_normal select 1)],["surfNormalZ",(_normal select 2)],
         ["inDirX",(_dir select 0)],["inDirY",(_dir select 1)],["inDirZ",(_dir select 2)],
         ["outDirX",(_dir select 0)],["outDirY",(_dir select 1)],["outDirZ",(_dir select 2)],
         ["inSpeed",_speed],["outSpeed",_speed],["dustness",_dust]
-    ]
+    ];
+    // A capture made before the severity field carries none, and then the word
+    // stays in the expression, which refuses the layer and keeps the fallback.
+    if (_hit>=0) then {_vars set ["hit",_hit]};
+    _vars
 };
 BRP_fnc_configExplosion={
-    params ["_ammo","_pos",["_surface",""]];
-    private _cacheKey=format ["%1|%2",_ammo,_surface];
+    params ["_ammo","_pos",["_surface",""],["_hit",-1]];
+    private _cacheKey=format ["%1|%2|%3",_ammo,_surface,_hit>=0];
     private _plan=BRP_impactCache get _cacheKey;
     if (isNil "_plan") then {
         _plan=[_ammo,_surface] call BRP_fnc_impactPlan;
@@ -272,7 +315,7 @@ BRP_fnc_configExplosion={
     };
     _plan params ["_effect","_key","_branch","_layers"];
     if (_layers isEqualTo []) exitWith {false};
-    private _vars=[_surface,_ammo,_pos] call BRP_fnc_impactVars;
+    private _vars=[_surface,_ammo,_pos,_hit] call BRP_fnc_impactVars;
     private _made=0;private _mode="";
     {
         _x params ["_layerMode","_type","_cfg","_cloud"];
@@ -299,6 +342,15 @@ BRP_fnc_configExplosion={
     if (_made>0) then {
         BRP_impactModes set [_mode,(BRP_impactModes getOrDefault [_mode,0])+1];
         BRP_impactResolved set [_branch,(BRP_impactResolved getOrDefault [_branch,0])+1];
+    };
+    // An old capture states no severity. A layer that reads it is refused, the
+    // neutral dust stays, and the reason is named once per session.
+    if (_hit<0 && {_made==0}) then {
+        BRP_particleFail set ["no-severity",(BRP_particleFail getOrDefault ["no-severity",0])+1];
+        if (!(BRP_impactLogged getOrDefault ["no-severity",false])) then {
+            BRP_impactLogged set ["no-severity",true];
+            diag_log format ["DREWSKI_IMPACT|branch=%1|ammo=%2|surface=%3|effect=%4|severity=absent|fallback=true",_branch,_ammo,_surface,_effect];
+        };
     };
     if (!(BRP_impactLogged getOrDefault [_branch,false])) then {
         BRP_impactLogged set [_branch,true];

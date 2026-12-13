@@ -61,13 +61,13 @@ BRP_fnc_effectEvent={
     private _pos=[_r select 5] call BRP_fnc_worldPosition;
     if (_pos distance (getPosASL BRP_camera)>1500) exitWith {};
     [_r] call BRP_fnc_launcherSmoke;
-    if (_kind=="impact") exitWith {private _owner=BRP_actors getOrDefault [_r select 2,objNull]; if (!isNull _owner) then {_owner setVariable ["BRD_recentImpact",[BRP_time,_pos]];}; private _class=_r param [6,""];private _surface=_r param [7,""]; private _done=false;
+    if (_kind=="impact") exitWith {private _owner=BRP_actors getOrDefault [_r select 2,objNull]; if (!isNull _owner) then {_owner setVariable ["BRD_recentImpact",[BRP_time,_pos]];}; private _class=_r param [6,""];private _surface=_r param [7,""]; private _severity=_r param [8,-1]; private _done=false;
         if (_surface!="" && {_class!=""}) then {
             if (_surface select [0,1]=="#") then {_surface=_surface select [1];};
             private _mat=configFile >> "CfgSurfaces" >> _surface;
             // Resolve by walking config, not by the recorded impact token: a
             // surface that inherits default_Mat still has a usable material.
-            _done=[_class,_pos,_surface] call BRP_fnc_configExplosion;
+            _done=[_class,_pos,_surface,_severity] call BRP_fnc_configExplosion;
             _surface="hit"+getText (_mat >> "soundHit");
             private _hit=getArray (configFile >> "CfgAmmo" >> _class >> _surface);
             if (count _hit>=3 && {(_hit select 0) isEqualType ""} && {(_hit select 1) isEqualType 0} && {(_hit select 2) isEqualType 0} && {count BRP_fxSounds<64}) then {

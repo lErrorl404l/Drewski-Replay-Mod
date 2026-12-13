@@ -663,15 +663,37 @@ A count over every cloudlet array in the dump gives the full set: `inSpeed`
 | `inSpeed` | `CfgAmmo >> <ammo> >> typicalSpeed`, then `initSpeed` | none |
 | `inDir`, `outDir` | the terrain normal, negated | none |
 | `outSpeed` | the same speed as `inSpeed` | none |
-| `hit` | not derivable: the engine's own impact severity | record the collision severity, one number per impact |
+| `hit` | the recorded impact severity, read at `Fired` from `CfgAmmo >> <ammo> >> hit` | one number per impact, `aar` 3 |
 
-No recording field is added for the surface values above. The terrain normal
-replaces the hit normal, because `surfaceType` already documents that it
-returns the ground under an object. `hit` is the exception: seven water effect
-classes scale `size` or `moveVelocity` by `hit interpolate [0,40,0,40]`, and the
-record carries no severity. Those pairs keep the neutral dust and log the
-refusal once per class. A recording change that adds the collision severity is
-a separate item, because it needs a format version bump and a reader change.
+No recording field is added for the surface values above, because the terrain
+normal replaces the hit normal: `surfaceType` already documents that it returns
+the ground under an object. `hit` was the exception and is now recorded.
+
+**Resolved in this change.** The severity travels in the impact record. The
+recorder reads `CfgAmmo >> <ammo> >> hit` once per ammunition class when the
+round is fired and carries the number on the `b` point rows and the `gt` type
+row; `aar` moves from version 2 to 3, and the reader accepts 1, 2 and 3. The
+entity `HitPart` event reports the same number as `ammo[0]` and is not used as
+the source, for two measured reasons: it fires only on the shooter's machine,
+and water never raises it at all. The engine's own documentation states that
+`ammo[0]` is "derived from the projectile's CfgAmmo class", and the probe
+measured 10, 5 and 165 against `hit` values that agree.
+
+The preview resolves the expression rather than refusing it. `hit interpolate
+[0,40,0,40]` is read as the engine's two-key range: the input is clamped to the
+first pair and scaled onto the second, so the identity ranges in the retail
+water classes clamp `hit` to their bounds. The clamp is why the config clamps
+at all: `0.03+(0.2/(hit interpolate [0.1,40,0.1,40]))` divides by zero without
+it. What the shape of the curve above the upper bound is cannot be measured
+from script, because no command evaluates a config expression, so the preview
+uses the clamped linear map and states it here.
+
+A capture made before this change carries no severity. The word `hit` then
+survives substitution, the layer is refused exactly as before, the neutral dust
+is drawn, and one `DREWSKI_IMPACT|severity=absent|fallback=true` line names the
+reason. Player-fired rounds stay unproven on the probe host: the headless
+client segfaults one second after a unit exists, and the entity handler is
+documented to run on the shooter's machine.
 
 ### The resolution order, with a counter per branch
 
@@ -751,6 +773,67 @@ corrected classification and 1 978 before it.
 
 The fallback stays at every branch: if no layer is made, `BRP_fnc_impact`
 draws the neutral dust exactly as before.
+
+## Recorded severity: the water pairs resolve
+
+The 28 rows that fell back were water effect classes whose arrays read `hit`.
+The record now carries the number, and the same sweep over 214 ammunition
+classes by 5 surfaces (the four land surfaces above plus `Water`, discovered
+from `CfgSurfaces` where `impact` is `hitWater`) separates the three states:
+
+```
+SWEEP|S|waterSurfaces=1|list=["Water"]
+SWEEP|S|ammo=214|surfaces=5|rows=1070
+SWEEP|BEFORE|summary|ammo=214|rows=1070|fallback=144|share=13.46
+SWEEP|AFTER|summary|ammo=214|rows=1070|fallback=0|share=0
+SWEEP|OLD|summary|ammo=214|rows=1070|fallback=144|share=13.46
+BRANCH|own|408
+BRANCH|derive-single|316
+BRANCH|derive-first|128
+BRANCH|derive-word|218
+MODE|class|374
+MODE|params|696
+RESOLVED|own|408
+RESOLVED|derive-single|316
+RESOLVED|derive-first|128
+RESOLVED|derive-word|218
+CACHE|AFTER|entries=1070
+REJECT|no-severity|144
+REJECT|eval:size:ImpactEffectsWater1|144
+```
+
+`BEFORE` is the runtime at the base of this branch, which is the 28-of-856
+measurement. `AFTER` is this tree with the recorded severity. `OLD` is this
+tree with the severity withheld, which is what a capture made before `aar` 3
+looks like. The per-surface rows separate the two surfaces that matter:
+
+```
+SURFACE|BEFORE|GdtSoil|rows=214|resolved=207|fallback=7
+SURFACE|BEFORE|Water|rows=214|resolved=98|fallback=116
+SURFACE|AFTER|GdtSoil|rows=214|resolved=214|fallback=0
+SURFACE|AFTER|Water|rows=214|resolved=214|fallback=0
+```
+
+The four land surfaces fall back on 7 rows each, so the 28 of 856 the earlier
+pass reported is reproduced exactly; the water surface adds 116. After the
+change all 1 070 rows make a layer, and every branch resolves in full: 408
+`own`, 316 `derive-single`, 128 `derive-first` and 218 `derive-word`.
+
+`MODE|params` rises from 552 in `OLD` to 696 in `AFTER` because the 144 water
+rows need their arrays evaluated rather than handed to `setParticleClass`. All
+three phases logged 0 engine error lines, so no row reaches the engine with a
+`hit` it cannot resolve.
+
+The refusal is not deleted. When the number is absent the word `hit` survives
+substitution, the layer is refused, the neutral dust is drawn, and one line
+names the reason. That is the `OLD` column, and it is the required fallback for
+a capture made before this change.
+
+What cannot be obtained: the curve of `interpolate` outside the clamp. No
+script command evaluates a config expression, so the preview computes the
+clamped linear map and no measured row tests a value above the upper bound.
+`hit` above 40 changes size, and that size is stated as computed, not as
+observed.
 
 ## Verified signatures
 
