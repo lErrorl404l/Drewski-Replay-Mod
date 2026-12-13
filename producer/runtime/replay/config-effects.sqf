@@ -1,6 +1,6 @@
 // Resolve the EFFECT definition from the currently loaded vanilla/mod config.
 // No mod files are copied and no ammunition or explosion damage is created.
-BR89_cloudletOK=createHashMap;
+BRP_cloudletOK=createHashMap;
 BRP_impactCache=createHashMap;     // "ammo|surface" -> [effect,key,branch,layers]
 BRP_impactBranches=createHashMap;  // branch -> count
 BRP_impactModes=createHashMap;     // layer mode -> count
@@ -9,15 +9,15 @@ BRP_particleFail=createHashMap;    // refusal reason -> count
 BRP_impactResolved=createHashMap;  // branch -> rows that drew a particle
 BRP_fnc_standaloneCloudlet={
     params ["_type"];
-    private _cached=BR89_cloudletOK get _type;
+    private _cached=BRP_cloudletOK get _type;
     if (!isNil "_cached") exitWith {_cached};
     private _cfg=configFile >> "CfgCloudlets" >> _type;
     private _ok=true;
     {
         private _text=toLower (if (isArray _x) then {str getArray _x} else {getText _x});
-        if (["intensity","surfnormal","inspeed","indir","outspeed","outdir","dustness","surfcolor","surfacespeed","directionlocal","directionx","directiony","directionz","humidity","disttosurface"] findIf {_text find _x>=0}>=0) exitWith {_ok=false};
+        if (["intensity","surfnormal","inspeed","indir","outspeed","outdir","dustness","surfcolor","surfacespeed","directionlocal","directionx","directiony","directionz","humidity","disttosurface","hit interpolate"] findIf {_text find _x>=0}>=0) exitWith {_ok=false};
     } forEach configProperties [_cfg,"isArray _x || isText _x",true];
-    BR89_cloudletOK set [_type,_ok];_ok
+    BRP_cloudletOK set [_type,_ok];_ok
 };
 // A config name becomes lowercase words, so "hitGroundSoft" is "hit ground soft".
 BRP_fnc_nameWords={
@@ -108,7 +108,7 @@ BRP_fnc_impactPlan={
                 private _type=getText (_layer >> "type");
                 private _cloud=configFile >> "CfgCloudlets" >> _type;
                 if (isClass _cloud) then {
-                    private _mode=["params","class"] select ([_type] call BR89_fnc_standaloneCloudlet);
+                    private _mode=["params","class"] select ([_type] call BRP_fnc_standaloneCloudlet);
                     _layers pushBack [_mode,_type,_layer,_cloud];
                 };
             };
