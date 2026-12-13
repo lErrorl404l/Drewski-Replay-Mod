@@ -32,7 +32,7 @@ Desktop app  app/ReplayTools.cs
 | In-game menus | `navigation.sqf` for the roster and guide, `hud.sqf` for the timeline, `lighting.sqf` and `portrait-ui.sqf` for lighting | In-game replay UI probe |
 | Camera input | `producer/runtime/replay/camera.sqf` and `manual-camera.sqf` | Follow, mounts, deliberate release and key guide |
 | Shared addon | `addons/`, `viewer/generate-hemtt.cjs` and `.hemtt/project.toml` | Rebuild, compare addon contents and verify server installation |
-
+| Pose masks | `viewer/addon-source/masks.cjs`, derived from `viewer/addon-source/skeleton-engine.json` | `node viewer/tests/masks.cjs`, then build twice and compare the PBO hashes |
 The in-game menus are embedded in each exported mission. Convert a new replay to exercise a template change. Existing PBOs keep their embedded scripts. Legacy 3.6.5 conversions have a separate compatibility path in `direct.cjs`.
 
 ## Build on Windows
@@ -46,6 +46,18 @@ The in-game menus are embedded in each exported mission. Convert a new replay to
 7. Run the [validation checks](../validation/README.md). Create a Windows ZIP with `.\scripts\Package-Windows.ps1 -DestinationZip <new-zip-outside-checkout> -ViewerRelease <release-zip>`. The release ZIP comes from `.\scripts\Release-Viewer.ps1`. The packager stages the release at `viewer\@DrewskiReplayMod` and checks every staged file against `scripts/viewer-hashes.json`. It then verifies every archived file against its staged source.
 
 HEMTT adds the project prefix to each PBO file name. The build produces `dr_br103_goggles.pbo` and `dr_dr_portable.pbo`. Each PBO prefix follows the project path: `dr\addons\br103_goggles` and `dr\addons\dr_portable`. No addon needs an `addon.toml` exception.
+
+## Pose masks
+
+`viewer/addon-source/masks.cjs` derives the three blend masks from the skeleton the engine reports, so a mod soldier gets masks for the bones it loads instead of fixed lists. The rules are:
+
+- Upper is the head's ancestry down to and including `spine`, so the spine chain plus the neck and head.
+- Stance is Upper plus `pelvis` plus every bone below the pelvis that no upper bone is above, so the upper body plus the pelvis and the legs. `camera` hangs off the pelvis but drives the eye, so it is excluded.
+- Full is every bone the skeleton reports, in the order it reports them.
+
+The only name vocabulary is three anchors (`head`, `spine`, `pelvis`) and the attachment `camera`. No engine query labels a bone as torso, limb or attachment, so these four names are the smallest fallback.
+
+`viewer/addon-source/skeleton-engine.json` is the report the masks are derived from: `{bone: parent}` in the engine's order, root mapped to `""`. To refresh it, copy `viewer/tests/SkeletonProbe.VR` into the dedicated server's `mpmissions` folder (version 2.22 refuses an absolute `-mpmissions` path), start the server with `-autoInit` and a config that names that template, then run `node viewer/tests/skeleton-from-log.cjs <server.log>`. Add `--check` in a review to fail when the committed skeleton and the engine disagree. The probe ends itself and writes one `BONE <index>|<name>|<parent>` line per bone.
 
 The seated pose pack is gone. `dr_dr364seats.pbo` held 923 posed states that the replay switched to for a cargo passenger. Two measurements removed it. The engine never aims a cargo passenger, so the pose could not follow a target: `knowsAbout` stayed 0 in ten seated samples while the driver seat of the same vehicles reached 4, and three bones did not move across an 80 degree target change. No measured replay carries a cargo passenger either: `recordedCargo` was 0 in 121 samples, so the path never ran. The lookup that chose the pose also asked for the clip under `CfgMovesMaleSdr` instead of `CfgMovesMaleSdr >> "States"`, so it was empty in every shipped build.
 
