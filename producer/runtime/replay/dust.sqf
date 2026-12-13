@@ -52,11 +52,17 @@ BRP_fnc_dustPair={
 // names the table when the table supplied a side, and a replay of many frames
 // does not repeat either.
 BRP_fnc_dustLog={
-    params ["_class","_set",["_kind","set"]];
+    params ["_class","_set","_kind"];
     private _key=_kind+"|"+_class;
     if (_key in BRP_dustLogged) exitWith {};
     BRP_dustLogged set [_key,true];
     diag_log format ["DREWSKI_DUST|%1=%2|class=%3",_kind,_set,_class];
+};
+// Whether a class and kind would write a line, so a caller builds its text only
+// when the line is kept.
+BRP_fnc_dustLogOpen={
+    params ["_class","_kind"];
+    !((_kind+"|"+_class) in BRP_dustLogged)
 };
 // The array maps for one class, read once and only when a side needs them.
 BRP_fnc_dustArrays={
@@ -69,8 +75,10 @@ BRP_fnc_dustArrays={
             private _map=createHashMap;
             if (isArray (_classCfg >> _key)) then {
                 {
-                    // The engine takes the first entry for a surface.
-                    if ((count _x)>=2 && {(_x select 0) isEqualType ""} && {(_x select 1) isEqualType ""}) then {
+                    // The engine takes the first entry for a surface. The row is
+                    // tested before it is indexed, so a short or non-array row
+                    // cannot raise a type error in the report.
+                    if ((_x isEqualType []) && {count _x>=2} && {(_x select 0) isEqualType ""} && {(_x select 1) isEqualType ""}) then {
                         private _entryKey=toLower (_x select 0);
                         if (!(_entryKey in _map)) then {_map set [_entryKey,_x select 1];};
                     };
@@ -183,15 +191,19 @@ BRP_fnc_dustFrame={
                     // A side that is still empty takes the engine table, and a
                     // class with no array at all takes the table for both sides.
                     if ((_pair param [0,""])=="" || {(_pair param [1,""])==""}) then {
+                        private _report=[(typeOf _vehicle),"table"] call BRP_fnc_dustLogOpen;
+                        private _filled=0;
+                        if (_report) then {
+                            if ((_pair param [0,""])=="") then {_filled=_filled+1;};
+                            if ((_pair param [1,""])=="") then {_filled=_filled+1;};
+                        };
                         private _tablePair=[_table,_surface] call BRP_fnc_dustPair;
-                        private _before=+_pair;
                         if (_pair isEqualTo []) then {_pair=["",""];};
                         if ((_pair select 0)=="") then {_pair set [0,_tablePair param [0,""]];};
                         if ((_pair select 1)=="") then {_pair set [1,_tablePair param [1,""]];};
-                        private _filled=0;
-                        if ((_before param [0,""])=="") then {_filled=_filled+1;};
-                        if ((_before param [1,""])=="") then {_filled=_filled+1;};
-                        [(typeOf _vehicle),format ["%1|surface=%2|filled=%3",_table,_surface,["one","both"] select (_filled==2)],"table"] call BRP_fnc_dustLog;
+                        if (_report) then {
+                            [(typeOf _vehicle),format ["%1|surface=%2|filled=%3",_table,_surface,["one","both"] select (_filled==2)],"table"] call BRP_fnc_dustLog;
+                        };
                     };
                     for "_side" from 0 to 1 do {
                         private _type=_pair select _side;
