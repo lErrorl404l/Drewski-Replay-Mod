@@ -80,9 +80,8 @@ command is documented there.
 | 110-113 (2) | ~~The pose pack was baked against thirteen named vanilla passenger-aim clips.~~ | Removed. The lookup asked `isClass (configFile >> "CfgMovesMaleSdr" >> _x)` and the clips live under `>> "States" >>`, so the map was empty in every shipped build. | Removed with the pack: the engine never aims a cargo passenger (`knowsAbout` 0 in ten seated samples) and no measured replay records one (`recordedCargo` 0 of 121 samples), so no caller remained. |
 | 116 (1) | ~~The seat pack is the patch `DR364Seats`.~~ | `isClass (configFile >> "CfgPatches" >> …)` is the engine query and it answered true: the pack's own config declares `class DR364Seats`, and `dr_dr364seats.pbo` was in the shipped manifest. The guard was not the fault. | Removed with the pack. The feature never ran because `DR364_seats` was empty: the lookup omitted the `States` segment. `dr_dr364seats.pbo` is no longer shipped, and an upgrade moves an installed copy to the backup folder. |
 | 130-133 (2) | ~~Pose grid: −70..70° in 2° rows, −120..120° in 8° columns, 30 columns per cycle, clip names `DR364Pose<slot>P<row>`.~~ | Own pose pack naming. | Removed with the pack: 923 states that no shipped path reached. |
-| 142 (2) | ~~A downed clip carries `unconscious` or `incapacitated` in its name.~~ | `CfgMoves` documents `actions`, "the action class/group to which this state belongs". | **Now config**: `BRP_fnc_stateIsDowned` reads `actions` through inheritance and treats the measured dead family as downed. One dedicated server on 2026-12-13 separated the states: `DOWNED\|Unconscious\|actions=DeadActions\|downed=true`, `DOWNED\|Incapacitated\|actions=ToIncapacitatedAction\|downed=true`, `DOWNED\|AmovPercMstpSrasWrflDnon\|actions=RifleStandActions\|downed=false`. The word match stays as the fallback for a state with no `actions`, proven on a name that is no class: `FALLBACK\|state\|unconsciousStandin\|downed=true`. |
-| 147, 167-168 (2) | `<none>` and `_player` are engine gesture sentinels, and gestures live in `CfgGesturesMale`. | `gestureState` and `isClass (configFile >> "CfgGesturesMale" >> "States" >> _gesture)` are the engine answers. | Keep. |
-| 158 (2) | Reload and throw gestures carry those words, with a 400 ms tail. | `CfgGesturesMale` names no action property, but the throw clip carries `mask=Throwing` and `soundOverride=grenade_throw`. | **Now config for throw, word match for reload**: `BRP_fnc_gestureIsThrow` tests `mask` and `soundOverride`; `THROW\|GestureThrowGrenade\|mask=Throwing\|soundOverride=grenade_throw\|isThrow=true`, `THROW\|WeaponMagazineReloadStand_g\|mask=handsWeapon\|soundOverride=\|isThrow=false`. **Limit**: the measured reload clip shares `mask=handsWeapon` with the unrelated `GestureAttackStand` and no property names reload, so reload stays a word match. A gesture with neither property keeps the throw word match as the fallback, proven on `THROW\|fallback\|throwStandin\|mask=\|soundOverride=\|isThrow=true`. |
+| 142 (2) | ~~A downed clip carries `unconscious` or `incapacitated` in its name.~~ | `CfgMoves` documents `actions`, "the action class/group to which this state belongs". | **Now config**, **Implemented** in b10564f: `BRP_fnc_stateIsDowned` reads `actions` through inheritance and treats the measured dead family as downed. One dedicated server on 2026-12-13 separated the states: `DOWNED\|Unconscious\|actions=DeadActions\|downed=true`, `DOWNED\|Incapacitated\|actions=ToIncapacitatedAction\|downed=true`, `DOWNED\|AmovPercMstpSrasWrflDnon\|actions=RifleStandActions\|downed=false`. The word match stays as the fallback for a state with no `actions`, proven on a name that is no class: `FALLBACK\|state\|unconsciousStandin\|downed=true`. The property counts make the separation checkable: 17 own properties on `Unconscious`, 16 on `AmovPercMstpSrasWrflDnon`, 80 inherited on both, and 26 properties different. `looped` is not a discriminator, because the standing state declares none and `getNumber` returns 0 for an absent property. 57 classes of the male tree carry the words in the name. |
+| 158 (2) | Reload and throw gestures carry those words, with a 400 ms tail. | `CfgGesturesMale` names no action property, but the throw clip carries `mask=Throwing` and `soundOverride=grenade_throw`. | **Now config for throw, word match for reload**, **Implemented** in ed56a14: `BRP_fnc_gestureIsThrow` tests `mask` and `soundOverride`; `THROW\|GestureThrowGrenade\|mask=Throwing\|soundOverride=grenade_throw\|isThrow=true`, `THROW\|WeaponMagazineReloadStand_g\|mask=handsWeapon\|soundOverride=\|isThrow=false`. **Limit**: the measured reload clip shares `mask=handsWeapon` with the unrelated `GestureAttackStand` and no property names reload, so reload stays a word match. A gesture with neither property keeps the throw word match as the fallback, proven on `THROW\|fallback\|throwStandin\|mask=\|soundOverride=\|isThrow=true`. The dump behind it: 293 gesture states, 230 with `reload` in the name and 10 with `throw`, the reload clip claiming 9 own properties against 5 on the control gesture, and those 9 differences are IK and head-bob values. |
 | 231, 245 (2) | The `looped` flag is the config property that marks a cycle. | `getNumber (configFile >> _moves >> "States" >> _anim >> "looped")` is the config read. | Keep: already config. |
 | 157, 183, 239 (6) | 160 ms and 120 ms envelopes, 240/3000 ms and 0.05 speed floor. | Tuning of the blend. | Keep. |
 
@@ -111,7 +110,7 @@ command is documented there.
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
 | `pitch.sqf:5, 7, 9-10, 24` (1) | Patch classes `DrewskiReplayModPose87`, `BR116Layer`, `BR117Core`, `dr365b0` and `BR103_` carry the pitch assets. | `isClass (configFile >> "CfgPatches" >> …)` is the engine query. | Keep: own addon, already gated. |
-| `pitch.sqf:19`, `pitch-map.sqf:1` (2,7) | 77 vanilla move names map to `BRM335_`, `BRM341_` and `BRM344_` clip pairs at 0° and 90°. | `configClasses` can enumerate the vanilla move states, and the generated clips are already validated with `isClass` at 36. The map is the pose pack's contract: config does not name the source clip a generated clip replaces. | Defer, with an experiment: the map stays, because no documented property links a generated clip to the vanilla move it replaces. The check is a dump of one shipped generated clip property set beside the vanilla state, to show whether the pack records its source. Not run, because the pack must be installed on a dedicated server first. |
+| `pitch.sqf:19`, `pitch-map.sqf:1` (2,7) | 77 vanilla move names map to `BRM335_`, `BRM341_` and `BRM344_` clip pairs at 0° and 90°. | `inheritsFrom` returns the base entry of a config entry, and every generated state declares its vanilla state as its parent class. | **Measured, and the map is dead in the shipped build.** No own property names the source: `DRNative1031` declares 15 and inherits 80, and the 15 are IK and transition values. The link is the parent class: `INHERIT\|C\|DRNative1031\|parent=AmovPercMstpSrasWrflDnon` with `SOURCE\|C\|generated=DRNative1031\|parent=AmovPercMstpSrasWrflDnon\|parentIsSource=true\|propertyNamesSource=false`. The 77 map names match nothing: `ASSERT\|C\|BRM335_0_1_0=false`, `PACK\|C\|generated=51413\|brm335=0\|brm341=0\|brm344=0\|brm335Example=false`, and `grep -ac BRM335` over `@dr/addons/dr_dr_portable.pbo` in `releases/dr-3.7.1.zip` returns 0 while `DRTemplate` matches 385 lines. Replacing the map with an `inheritsFrom` walk is a follow-up, because it changes pose selection. |
 | `pitch.sqf:30-36` (2) | Generated clips are named `<stem><n>` with the trailing digit stripped. | `configName` and `isClass` on `CfgMovesMaleSdr` are the engine answers, and already used. | Keep: already config. |
 | `pitch.sqf:49, 53-54, 74, 112-136` (2,6) | Only the primary weapon has pitch poses; turn clips end `_turn`; reload and throw outrank pitch; the correction constants. | `primaryWeapon` and `currentWeapon` are the engine queries and are used. The rest is control tuning. | Keep. |
 
@@ -190,7 +189,7 @@ command is documented there.
 | `dust.sqf:115, 117, 127, 131` (6) | 5 m/s starts dust, 400 m render radius, 8 emitters, 300 ms per puff, 0.6 s life, `#particlesource`. | `#particlesource` is the engine emitter class. The rest is budget tuning. | Keep. |
 | `config-effects.sqf:12, 35` (4,6) | The cloudlet parameters that need a real surface are `intensity`, `surfnormal`, `inspeed` and `disttosurface`; lifetime is clamped 0.06 to 10 s. | The parameter list is the `CfgCloudlets` schema, read from the config entry. | Keep. |
 | `config-effects.sqf:18-26` (4) | Explosion effects are `explosionEffects`, surface hits are `HitEffects`, and a wrapper child has `simulation == "particles"`. | `getText` and `isClass` on the config, already used. | Keep: already config. |
-| `config-effects.sqf:48` (4) | The fallback impact is the vanilla `\A3\Data_F\ParticleEffects\Universal\Universal` p3d with fixed frame and colour values. | It is used only when no config effect resolves. | **Measured**: the fallback stays, and the cause is not the key. `HitEffects` is keyed by the surface's `impact` value (22 measured keys, `hitGroundSoft` to `hitWater`) and its value is a top-level effect class, so the read is already correct. Of 856 retail pairs, 620 carry no key (428 use the `default_Mat` token of `CfgSurfaces >> Default`) and 234 resolve to a surface-driven class that `setParticleClass` cannot evaluate, so only 2 make a layer. See "Third pass". |
+| `config-effects.sqf:48` (4) | The fallback impact is the vanilla `\A3\Data_F\ParticleEffects\Universal\Universal` p3d with fixed frame and colour values. | It is used only when no config effect resolves. | **Measured**, **Implemented** in 43dcc35: the fallback stays, and the cause is not the key. `HitEffects` is keyed by the surface's `impact` value (22 measured keys, `hitGroundSoft` to `hitWater`) and its value is a top-level effect class, so the read is already correct. Of 856 retail pairs, 620 carry no key (428 use the `default_Mat` token of `CfgSurfaces >> Default`) and 234 resolve to a surface-driven class that `setParticleClass` cannot evaluate, so only 2 make a layer. The same 856-pair sweep, quoted from the firing run in "Measurement of the four deferred rows", reads `SWEEP\|D\|summary\|ammo=214\|rows=856\|fallback=854\|share=99.77`, and two real rifle rounds agree: `IMPACT\|D\|B_65x39_Caseless\|#GdtDirt\|effect=hitGroundSoft\|made=0\|fallback=true`. See "Third pass". |
 
 ## `native-explosions.sqf`, `missiles.sqf`, `whizz.sqf`, `launcher-smoke.sqf`, `destruction.sqf`
 
@@ -251,18 +250,19 @@ command is documented there.
 - The sweep covered all 58 runtime files and recorded several hundred
   sites. This document groups them into 156 rows: one row per site, or one
   row for a run of identical sites within a file, with the line numbers
-  given. Four rows stay deferred, and each appears twice: once in its file
-  table and once in the second-pass table, so eight cells record four
-  deferrals. Every deferred row names the run or dump that would settle it.
+  given. The four rows that stayed deferred are now measured: each appears
+  twice, once in its file table and once in the second-pass table, so eight
+  cells record four measurements. Each names the log line that settled it.
   Every other row keeps the literal with its reason or names the merged
   commit that replaced it.
 - Most sites already ask the engine: `configFile`, `configOf`, `isKindOf`,
   `getModelInfo`, `nearestTerrainObjects`, `selectionPosition`,
   `getUnitMovesInfo` and `getObjectViewDistance` are in use throughout.
 - The largest concentration of hardcoded knowledge is the pose pack map
-  (`pitch-map.sqf`, 77 entries), which is a contract with the pack and stays
-  deferred with its experiment named. The camera constants in
-  `manual-camera.sqf` are closed as measured limits.
+  (`pitch-map.sqf`, 77 entries). It is measured below and found dead: no shipped
+  pack contains its 77 names, and each generated state names its vanilla move as
+  its parent class. The camera constants in `manual-camera.sqf` are closed as
+  measured limits.
 - The one site the brief named as an example, the `aswm` swim test, was
   resolved in PR #93: a walk of the male and female move trees for the states
   whose `file` sits in the swim folder names the swim moves from config.
@@ -277,17 +277,17 @@ implemented where the property or command is documented there.
 
 | Deferred row | What the index actually offers | Decision in the second pass |
 | --- | --- | --- |
-| `pitch-map.sqf` 77 entries | `configClasses` and `configProperties` can enumerate the move states, but no documented class property links a generated pose clip to the vanilla move it replaces. | Defer, with an experiment: a dump of one generated clip property set beside the vanilla state, to show whether the pack records its source. Not run, because the pack must be installed on a dedicated server. |
+| `pitch-map.sqf` 77 entries | `inheritsFrom` returns the parent class, and each generated state names its vanilla move there. The 77 map names exist in no shipped pack: 0 matches in `releases/dr-3.7.1.zip` and `brm335=0 brm341=0 brm344=0` in the built pack. | **Measured**: the dump shows `INHERIT\|C\|DRNative1031\|parent=AmovPercMstpSrasWrflDnon` and that no own property names the source. The map is dead in the shipped build, so this row is a defect with a follow-up, not a limit. See "Measurement of the four deferred rows". |
 | `animation.sqf:110-113` seat clips | `configProperties` can list the passenger clips. The pose slot is the array index, so any reordering or addition moves every pose to the wrong seat. | Removed: the table, the pose pack and the caller are gone. The clips are not read and no pose is chosen. |
-| `animation.sqf:142` downed clip words | No `CfgMoves` property in the index classifies a clip as downed. `lifeState` describes a live unit, not a recorded clip name. | Defer, with an experiment: a `configProperties` dump on `Unconscious` beside a standing state. Not run, because this pass changes documentation only. |
-| `animation.sqf:158` reload and throw words | The `CfgMoves` reference documents no action-class property, and no `CfgGesturesMale` topic exists in the index. | Defer, with an experiment: a dump of every property on one reload clip and one throw clip under `CfgGesturesMale >> States`. Not run, because this pass changes documentation only. |
+| `animation.sqf:142` downed clip words | `CfgMoves` documents `actions`, and the dump separates the states: `DeadActions` against `RifleStandActions`, 17 and 16 own properties, 80 inherited each, 26 differences. | **Now config**, **Implemented** in b10564f: four action groups cover the downed family, the word match stays for a state with no `actions`, and the counts above are the evidence. |
+| `animation.sqf:158` reload and throw words | No property names reload. The measured reload clip declares 9 own properties and shares `mask=handsWeapon` with a control gesture. The throw clip carries `mask=Throwing` and `soundOverride=grenade_throw`. | **Now config for throw, word match for reload**, **Implemented** in ed56a14: the throw test reads the two properties, and reload keeps the word match because the clip carries no equivalent. |
 | `manual-camera.sqf:7` gait clip list | The clips are enumerable, but the table also declares walk, run, turn and strafe variants of each name. No property ranks them. | **Closed as a measured limit**: the rig measured a 16.42 % shift on `combat_normal` between two runs, which rules out a proxy ranking of the gaits. See "Measurement attempt on rows 5, 6 and 7". |
 | `manual-camera.sqf:43-46` gait speeds | `speed` is documented, but as "the animation playback speed", and the page says it "seems more akin to duration". It is not metres per second. | **Closed as a measured limit**: `speed` is playback speed, and two runs differ by 16.42 % on `combat_normal` and 2.06 % on `sprint`. That rules out a measured gait rate, so the breakpoints stay. |
 | `manual-camera.sqf:62, 195` eye heights | `eyePos` exists, but the default is needed before the walking camera has a body, and the 0.85 to 1.80 band is a user control limit, not a model fact. | **Closed as a measured limit**: a proxy eye height reproduces to 0.000 m across both run pairs, and the camera still reads the value with no body. That rules out `eyePos` as the source at the point of use. |
 | `vehicle.sqf:56` door leaves | `animateDoor` documents `CfgVehicles >> AnimationSources` with the `door` controller, and the file already walks it at line 51. | **Resolved in 5c58077**: the leaf channels come from `AnimationSources`, and the four names run only when the vehicle declares none. |
 | `effects.sqf:220` tracer colour | The tint comes from the ammo `model` basename, reproduced at `weapons_f` line 4106: `B_762x51_Tracer_Red >> model` is `\A3\Weapons_f\Data\bullettracer\tracer_red`, and the green round differs in that property alone. | **Resolved in 3a16eef**: the tint comes from the ammo `model` basename, measured at `weapons_f` line 4106. Limit: `shell_tracer_red`, `shell_tracer_green` and `shell_tracer_yellow` are not mapped, so cannon tracers stay amber. |
 | `dust.sqf:116-117, 134-141, 189` dust table selection | Five tables exist, `CfgDustEffectsCar` among them, and each holds `Both`, `Left` and `Right`. `leftDustEffects` and `DustEffects` are declared on `CfgVehicles >> Car`. `rightDustEffects` is the sibling array, seen only as an inherited value on a vehicle, and its declaring class was not queried. `CfgDustEffectsCar >> Left` carries the surface keys, `Default` among them. | **Closed as a measured limit**, with the config read merged in 90b719c. The runtime reads `leftDustEffect` and `rightDustEffect` first, sends each side that resolves to no particle class to the `leftDustEffects` or `rightDustEffects` array for its surface, then to the table, and logs the chosen set once per class plus the table once when the table supplies a side. Limit one: the effect does not emit on this build, because the names the dust configuration gives are wrappers at config root and the resolver looks for them in `CfgCloudlets`. All six are `isClass` at root and not in `CfgCloudlets`, and their children name the particle classes (`DUSTPROBE|wrapper=LDustEffects|rootClass=true|cloudletClass=false|rootChildren=14|rootType=LeftDust1|resolverType=`), so a lookup on `configFile >> <name>` would resolve: the mapping step is wrong in namespace, not missing. `CfgCloudlets` holds 1,232 classes, 15 of them with child classes, and none of the 15 resolves through `BRP_fnc_dustType` (`DUSTPROBE|cloudletScan|classes=1232|withChildren=15|resolvable=|count=0`), so no emitter is created for a retail class. The emitters a run does show are not attributable to a class: two were nearest the probe class at 54 m and 55 m (`DUSTPROBE|emit|total=2|nearest=BRP_dustOneSided_F#9000@54,BRP_dustOneSided_F#9000@55`), so no emission claim rests on them. Limit two: no land-vehicle class omits both scalars, so the no-scalar arm never runs. 0 of 583 land-vehicle classes in `CfgVehicles` do (`DUSTPROBE|predicate|classes=8486|landClasses=583|withoutBothScalars=0`). What runs on retail content is the per-side array fallback, because the declared scalar names resolve to nothing. The table supplies a side only when its array does not. Limit three: the 300 ms puff throttle compares against the previous frame's state, so a puff needs a frame gap of 300 ms or more, which a 20 Hz run does not have. The per-side rule is proved with an injected class that declares one scalar and both arrays: its pair is `["CircleDustBig","CraterDustSmall"]`, the declared side from the scalar and the other side from its array, and on `#GdtBeach` the array side resolves to the surface key rather than `Default` (`DUSTPROBE|map|surface=gdtbeach|keyType=CraterDustSmall|defaultType=DustMan`). |
-| `config-effects.sqf:48` fallback particle | The index documents no class that names a default impact effect for a round that carries no ammo class. | Defer, with an experiment: a run that logs each impact row which reaches the fallback, to show whether any retail round does. Not run, because this pass changes documentation only. |
+| `config-effects.sqf:48` fallback particle | The surface `impact` value and `CfgAmmo >> HitEffects` are both config. The key is correct, 620 of 856 retail pairs carry none, and 234 resolve to surface-driven classes. | **Measured**, **Implemented** in 43dcc35: the fallback stays, the code names its reason, and the firing run measured 854 of 856 pairs falling back with both real rifle rounds. |
 | `native-explosions.sqf:48, 55` simulation list | The index records `timeToLive` only as element 0 of `getShotInfo`, "effectiveTimeToLive", for a live projectile, not as a `CfgAmmo` property. The config answers anyway: the engine dump measured `GrenadeHand` 6 and `SmokeShell` 60 with a `configProperties` query on each class, and the probe resolved `SmokeShell` 60, `GrenadeHand` 10 (its 6 below the floor) and `TimeBombCore` 10 (declared 0). Of 1,040 `CfgAmmo` classes, the 37 that declare no `timeToLive` are all sub-configuration tables with an empty `simulation`, so every round inherits one. | **Implemented** in 5ffb51b: the three-simulation special case and the literal 10 are gone, replaced by `(getNumber (_cfg >> "timeToLive")) max 10`. Reads the same property for every round; the one vanilla duration that changes is `LightningBolt`, 10 s to 360 s. |
 | `missiles.sqf:38` simulation list | Same as above. | **Implemented** in 5ffb51b: no lifetime site exists here, so the list keeps routing to `native-explosions.sqf`. |
 | `launcher-smoke.sqf:19` back-blast cloudlets | `CfgWeapons >> <launcher> >> GunParticles >> effect1 >> effectName` names the effect set, `RocketBackEffectsRPGNT` on `launch_RPG32_F` and `RocketBackEffectsNLAWNT` on `launch_NLAW_F`, measured on Arma 3 2.22 in the engine walk. | **Implemented** in f3c1c11: the runtime reads the effect set from the row's launcher class, maps it by the family rule (an effect name that contains `nlaw` picks `RocketBacksmokeNLAW`, anything else picks `RocketBacksmokeRPG`), falls back to the ammunition class name when the launcher declares no `GunParticles` entry, and to `RocketBacksmokeRPG` when nothing resolves. Limit: the effect-set to cloudlet step is engine-side, because `effectName` is an effect set the engine resolves and not a `CfgCloudlets` class, so a literal pair remains. The probe measured 89 launcher classes: 37 declare `GunParticles`, 37 resolve through the inherited read, and 52 fall back to the ammunition name. No retail launcher keeps its entries only through inheritance (`ownEmptyInheritFilled=0`), so the inherited read is defensive on the retail config and the gap it closes is a mod's. The fallback was measured on a real pair, `RocketPods` with `7Rnd_Rocket_04_HE_F` (`Rocket_04_HE_F`), which logs `source=ammo`. |
@@ -297,14 +297,14 @@ implemented where the property or command is documented there.
 | `lamp-patrol.sqf:2-8, 30-38` hull table | `boundingBoxReal` is documented and already used for unknown hulls. | **Implemented** in 0eb80ab. |
 
 Of the eighteen, eight are resolved by a merged commit and four are closed as
-measured limits. One was already engine-first and four stay deferred, each
-with the run or dump that would settle it. One is removed with the seat pack.
-A guess in any of the four would change what the viewer shows with nothing to
-confirm the property name.
+measured limits. One was already engine-first and one is removed with the seat
+pack. The four that stayed deferred are now measured, one per question, each
+with the raw log line beside it: two fed a runtime change in #124, one finds a
+defect in the shipped pack, and one confirms the fallback with its cause named.
+The one follow-up still open is the pose map walk.
 
-The measurement rig tested rows 5, 6 and 7 with a proxy body. The gait rows
-do not reproduce to 2 % between runs, so those three are closed as measured
-limits and the four deferred rows stand.
+The measurement rig tested rows 5, 6 and 7 with a proxy body. The gait rows do
+not reproduce to 2 % between runs, so those three are closed as measured limits.
 
 ## Measurement attempt on rows 5, 6 and 7
 
@@ -381,6 +381,172 @@ The run logs stay outside git at `/ext/Development/build-out/rig/logs/`:
 `r1.txt` and `r2.txt`.
 
 
+## Measurement of the four deferred rows
+
+Four rows asked for a dump or a run and had never had one. One dedicated server
+run served all four on 2026-12-13, on Altis, with no graphical client, on the
+same Linux x64 install and the same build (`222.154089`) that the rig section
+above measured. The mission dumps property lists to `diag_log`, fires a rifle,
+and runs the impact branch of `config-effects.sqf`. The copy of that file
+installed in the mission is byte identical to the runtime file, and both hash
+`343a9025b2caec1012255687b9f6dea18ea322967f37f99acbff1144739b900b`. The pose pack
+is the one this repository builds: `node viewer/generate-hemtt.cjs` then
+`hemtt build`, 7.76 MB, loaded with `-mod`. The run logs stay outside git at
+`/ext/Development/build-out/brexp/logs/`, as `run7.txt` and four extracts, with
+the harness `run.cjs` and the mission beside them.
+
+### 1. A downed state and a standing state differ in 26 properties
+
+Properties were read with `configProperties [cfg, "true", false]` on
+`CfgMovesMaleSdr >> States >> Unconscious` and on
+`CfgMovesMaleSdr >> States >> AmovPercMstpSrasWrflDnon`. Both classes exist
+(`ASSERT|A|Unconscious=true`, `ASSERT|A|AmovPercMstpSrasWrflDnon=true`).
+`Unconscious` declares 17 own properties and the standing state 16. Both inherit
+80. 26 rows of `DIFF|A` name a property that one class has and the other does
+not, or that differs in value.
+
+The property that classifies the state is `actions`, documented as "Sets the
+action class/group to which this state belongs to":
+
+```
+DUMP|A|CfgMovesMaleSdr/States/Unconscious|count=17|own|actions=DeadActions
+DUMP|A|CfgMovesMaleSdr/States/AmovPercMstpSrasWrflDnon|count=16|own|actions=RifleStandActions
+DIFF|A|actions|DeadActions|RifleStandActions
+```
+
+The other differences agree with a downed pose: `ragdoll=1`, `forceAim=1`,
+`disableWeapons=1`, `head=headNo`, `speed=-2` and
+`InterpolateTo=["DeadState",0.1]`. `looped` is the one trap in the list: the
+standing state has no `looped` property at all, while `Unconscious` declares
+`looped=0`, and `getNumber` returns 0 for an absent property, so a `looped`
+test cannot separate the two by effect.
+
+The downed family spreads over four action groups, not one:
+
+```
+ACTIONS|A|Unconscious|actions=DeadActions|looped=0|hasOwnLooped=true
+ACTIONS|A|Incapacitated|actions=ToIncapacitatedAction|looped=0|hasOwnLooped=false
+ACTIONS|A|IncapacitatedRifle|actions=ToIncapacitatedRifleAction|looped=0|hasOwnLooped=false
+ACTIONS|A|UnconsciousReviveDefault|actions=ReviveWoundedDefaultActions|looped=1|hasOwnLooped=true
+ACTIONS|A|AmovPercMstpSrasWrflDnon|actions=RifleStandActions|looped=1|hasOwnLooped=false
+```
+
+That list is what `BRP_fnc_stateIsDowned` reads, with the word match kept for a
+state that carries no `actions` (b10564f, in #124). 57 classes of the male tree
+carry `unconscious` or `incapacitated` in the name (`ENUM|A|count=57`), so the
+word test still covers a modded state that declares no action group.
+
+### 2. No property names the reload action
+
+`CfgGesturesMale >> States` holds 293 classes: 230 with `reload` in the name,
+10 with `throw`, 53 neither. One reload clip, one throw clip and one control
+gesture were dumped with `configProperties [cfg, "true", false]`:
+
+```
+DUMP|B|CfgGesturesMale/States/WeaponMagazineReloadStand_g|count=9|own|mask=handsWeapon
+DUMP|B|CfgGesturesMale/States/WeaponMagazineReloadStand_g|countAll=43
+DUMP|B|CfgGesturesMale/States/GestureThrowGrenade|count=8|own|mask=Throwing
+DUMP|B|CfgGesturesMale/States/GestureThrowGrenade|count=8|own|soundOverride=grenade_throw
+DUMP|B|CfgGesturesMale/States/GestureAttackStand|count=5|own|mask=handsWeapon
+```
+
+The reload clip declares 9 own properties: `file`, `looped`, `speed`,
+`mask=handsWeapon`, `headBobStrength=0.2`, `headBobMode=2`, `rightHandIKBeg`,
+`rightHandIKEnd` and `leftHandIKCurve`. The control gesture
+`GestureAttackStand` declares 5 and shares `mask=handsWeapon`, so the 9 `DIFF|B`
+rows are IK and head-bob values that any reaching hands gesture can carry.
+Nothing on the reload clip names reload.
+
+The throw clip carries throwing in two properties. `mask=Throwing` names the
+body region and `soundOverride=grenade_throw` names the sound. Those are the two
+names `BRP_fnc_gestureIsThrow` tests instead of the word (ed56a14, in #124), for
+the 10 throw-named states. The reload word match stays, because the measured
+reload clip carries no equivalent.
+
+### 3. A generated clip records its source as its parent class
+
+`DRNative1031` is one of 1938 generated states (`ENUM|C|DRNativeCount=1938`). It
+declares 15 own properties and inherits 80, and no own property names a source:
+the 15 are `aiming`, `aimingBody`, `head`, `weaponIK`, the three IK beginnings,
+ends and curves, `variantsPlayer`, `variantsAI`, `connectTo`, `interpolateTo` and
+`interpolateWith`. The vanilla state beside it declares 16, and 30 rows of
+`DIFF|C` separate the two.
+
+The source is class inheritance:
+
+```
+INHERIT|C|DRNative1031|parent=AmovPercMstpSrasWrflDnon
+SOURCE|C|generated=DRNative1031|parent=AmovPercMstpSrasWrflDnon|parentIsSource=true|propertyNamesSource=false
+INHERIT|C|AmovPercMstpSrasWrflDnon|parent=AmovPercMstpSlowWrflDnon
+```
+
+So a generated pose names the vanilla move it replaces, in the class it inherits,
+and `inheritsFrom` returns that name. That is the information `pitch-map.sqf`
+writes out by hand for 77 moves.
+
+The map's own names exist in no pack:
+
+```
+ASSERT|C|BRM335_0_1_0=false
+PACK|C|generated=51413|brm335=0|brm341=0|brm344=0|brm335Example=false
+```
+
+`generated` counts the `States` classes whose name starts `dr` and whose
+`inheritsFrom` is another `States` class. The three prefixes the map uses match
+no class in the built pack, and none in the shipped artefact either: `grep -ac`
+over `@dr/addons/dr_dr_portable.pbo` inside `releases/dr-3.7.1.zip` returns 0 for
+`BRM335` and 385 lines for `DRTemplate`, so the PBO text is readable and the
+negative is real. All 77 entries name classes no shipped pack contains.
+
+### 4. Every retail round measured reaches the impact fallback
+
+The mission fires a rifle at a measured ground point and runs the branch at
+`effects.sqf:70-77` for each impact. `surfaceType` documents that it "returns
+surface type of the ground, even underneath objects such as buildings and roads",
+so a wall cannot change the surface a bullet reports. The engine's own hit
+surface agrees with the terrain read:
+
+```
+TRACE|D|ammo=B_65x39_Caseless|ray=projectile|from=[9886.69,9115.29,24.3264]|dir=[0.0018734,0.999996,-0.00222519]|hits=1|object=|pos=[9886.72,9132.6,24.2879]
+IMPACT|D|B_65x39_Caseless|#GdtDirt|effect=hitGroundSoft|made=0|fallback=true
+HITSURF|D|engine=gdtdirt|pos=[9886.72,9133.1,24.3217]
+```
+
+Both real rounds reached the fallback. The sweep covers 214 retail rifle and
+launcher ammo classes against 4 measured surfaces, which is 856 pairs:
+
+```
+SWEEP|D|surfaces=#GdtSoil,#GdtBeach,gdtdirt,#GdtSeabed
+SWEEP|D|summary|ammo=214|rows=856|fallback=854|share=99.77
+SWEEP|D|ProbingBeam_01_F|#GdtBeach|fallback=false
+SWEEP|D|ProbingBeam_01_F|gdtdirt|fallback=false
+```
+
+854 of 856 reach `BRP_fnc_impact`. The only class that ever builds a particle
+layer is `ProbingBeam_01_F`, on 2 of 4 surfaces. This run measures the count and
+the firing that produces it. The count does not move for a reason of its own:
+"Third pass: three measured runtime facts" shows the key is right, 620 pairs
+carry none, and 234 resolve to surface-driven classes a standalone emitter
+cannot evaluate, so the fallback is correct and the code now names it.
+
+Limits. Firing evidence is 2 rifle rounds. The launcher did not fire: the second
+site measured `#GdtBeach` at -142.64 m, which is underwater, and `selectWeapon`
+on the launcher operator returned an empty current weapon. The launcher answer
+rests on the sweep, not on a launched round. Surface coverage is 4 of the 6
+surfaces the run measured, because the firing sites produced only four of them.
+
+### 5. Follow-ups opened by the measurements
+
+| Follow-up | Site | What the measurement gives it | Why it is not done here |
+| --- | --- | --- | --- |
+| Replace `pitch-map.sqf` with an `inheritsFrom` walk | `pitch.sqf:19`, `pitch-map.sqf:1` | Every generated state names its vanilla move as its parent, and the 77 map names exist in no shipped pack | The walk changes pose selection, so it needs a visual and playback measurement |
+
+Three follow-ups this section first opened are closed in #124: `b10564f` reads
+`actions`, `ed56a14` tests the throw properties, and `43dcc35` names the
+fallback reason after confirming the key. The pitch-map walk stays open, because
+it changes what the viewer plays.
+
+
 ## Third pass: three measured runtime facts
 
 The evidence is the recorded run in pull request 123, and the same 856-pair
@@ -426,6 +592,7 @@ amount). The fallback therefore stays, and the code now names the reason it is
 taken: `Drewski Replay Mod impact effect: <ammo> key=default_Mat-token ...` and
 `... layers=0 standalone=false ...`.
 
+
 ## Verified signatures
 
 Quoted from the local Arma 3 reference index.
@@ -448,10 +615,14 @@ selectionNames object             // Array of Strings
 dateToNumber date                 // Number - year fraction, 0 = 1 Jan 00:00, 1 = 31 Dec 23:59
 numberToDate [year, time]         // Date
 boundingBoxReal object            // [[xmin, ymin, zmin], [xmax, ymax, zmax], boundingSphereRadius]
+inheritsFrom config               // Config - "Returns base entry of config entry"
+surfaceType position              // String - "surface type of the ground, even underneath objects such as buildings and roads"
 ```
 
 `CfgMoves` declares `interpolateFrom[]`, `interpolateTo[]`,
 `interpolationSpeed`, `looped`, `speed` and `transitionsSimple[]`, which is
-why the transition rows above name config as a candidate. `speed` is the
+why the transition rows above name config as a candidate. It also declares
+`actions`, a String that "Sets the action class/group to which this state
+belongs to", which is what the downed row now measures. `speed` is the
 animation playback speed, not a movement speed, which is why the gait row
 is closed as a measured limit.
