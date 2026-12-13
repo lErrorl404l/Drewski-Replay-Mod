@@ -134,4 +134,18 @@ check('two identical reports give identical summaries', () => {
     assert.deepEqual(first, second);
 });
 
+check('a sample is scored in the recording frame, not from absolute zero', () => {
+    // The runtime states each position offset from the replay origin, so the
+    // report of a sample played where the recording put it carries no origin.
+    const origin = [15360, 11455, 8];
+    const track = { id: 1, class: 'B_Soldier_F', name: 'A', samples: [{ t: 1000, pos: [15361, 11456, 19], eye: [0, 1, 0] }] };
+    const report = line(1000, 1, [1, 1, 11], 'S', 'amovperc', 'A', 0, 0, 'S', 'amovperc', 'A');
+    const shifted = diff.compare(recording([[1, track]], 5000), diff.parseFidLines(report, origin));
+    const absolute = diff.compare(recording([[1, track]], 5000), diff.parseFidLines(report));
+    assert.ok(shifted.position.p95 < diff.LIMITS.positionP95,
+        'with the origin the known offset position is within the stated tolerance');
+    assert.ok(absolute.position.p95 > 1000,
+        'without the origin the row reports the world origin as the error');
+});
+
 console.log('fidelity-diff test: ' + checks + ' checks passed');
