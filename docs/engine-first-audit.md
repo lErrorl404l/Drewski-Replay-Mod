@@ -76,9 +76,9 @@ command is documented there.
 | Site | What it assumes | Engine candidate | Decision |
 | --- | --- | --- | --- |
 | 55 (2) | A negative `speed` is seconds per cycle and a positive one is cycles per second. | `speed` is a documented `CfgMoves` state property. The sign convention is the engine's. | Keep. |
-| 110-113 (2) | The pose pack was baked against thirteen named vanilla passenger-aim clips. | The clips are checked with `isClass (configFile >> "CfgMovesMaleSdr" >> _x)`. A prefix walk would guess which clips the bake used. | Defer: the list is the contract with the baked RTM, not a catalogue that config can answer. |
-| 116 (1) | The seat pack is the patch `DR364Seats`. | `isClass (configFile >> "CfgPatches" >> …)` is the engine query. | Keep: own addon, already gated. |
-| 130-133 (2) | Pose grid: −70..70° in 2° rows, −120..120° in 8° columns, 30 columns per cycle, clip names `DR364Pose<slot>P<row>`. | Own pose pack naming. | Keep. |
+| 110-113 (2) | ~~The pose pack was baked against thirteen named vanilla passenger-aim clips.~~ | Removed. The lookup asked `isClass (configFile >> "CfgMovesMaleSdr" >> _x)` and the clips live under `>> "States" >>`, so the map was empty in every shipped build. | Removed with the pack: the engine never aims a cargo passenger (`knowsAbout` 0 in ten seated samples) and no measured replay records one (`recordedCargo` 0 of 121 samples), so no caller remained. |
+| 116 (1) | ~~The seat pack is the patch `DR364Seats`.~~ | `isClass (configFile >> "CfgPatches" >> …)` is the engine query, and it answered false because the pack was never installed by that name. | Removed with the pack. `dr_dr364seats.pbo` is no longer shipped, and an upgrade moves an installed copy to the backup folder. |
+| 130-133 (2) | ~~Pose grid: −70..70° in 2° rows, −120..120° in 8° columns, 30 columns per cycle, clip names `DR364Pose<slot>P<row>`.~~ | Own pose pack naming. | Removed with the pack: 923 states that no shipped path reached. |
 | 142 (2) | A downed clip carries `unconscious` or `incapacitated` in its name. | `lifeState` gives the engine vocabulary for a live unit, not for a recorded clip name. `CfgMoves` has no state-class property in the index. | Defer: no config property answers "is this clip a downed state". |
 | 147, 167-168 (2) | `<none>` and `_player` are engine gesture sentinels, and gestures live in `CfgGesturesMale`. | `gestureState` and `isClass (configFile >> "CfgGesturesMale" >> "States" >> _gesture)` are the engine answers. | Keep. |
 | 158 (2) | Reload and throw gestures carry those words, with a 400 ms tail. | `CfgGesturesMale` has no action-class property in the index. | Defer. |
@@ -275,7 +275,7 @@ implemented where the property or command is documented there.
 | Deferred row | What the index actually offers | Decision in the second pass |
 | --- | --- | --- |
 | `pitch-map.sqf` 77 entries | `configClasses` and `configProperties` can enumerate the move states, but no documented class property links a generated pose clip to the vanilla move it replaces. | Still deferred: the map is the pose pack's contract. |
-| `animation.sqf:110-113` seat clips | `configProperties` can list the passenger clips. The pose slot is the array index, so any reordering or addition moves every pose to the wrong seat. | Still deferred: the order is consumed as data. |
+| `animation.sqf:110-113` seat clips | `configProperties` can list the passenger clips. The pose slot is the array index, so any reordering or addition moves every pose to the wrong seat. | Removed: the table, the pose pack and the caller are gone. The clips are not read and no pose is chosen. |
 | `animation.sqf:142` downed clip words | No `CfgMoves` property in the index classifies a clip as downed. `lifeState` describes a live unit, not a recorded clip name. | Still deferred: no source. |
 | `animation.sqf:158` reload and throw words | The `CfgMoves` reference documents no action-class property, and no `CfgGesturesMale` topic exists in the index. | Still deferred: no source. |
 | `manual-camera.sqf:7` gait clip list | The clips are enumerable, but the table also declares walk, run, turn and strafe variants of each name. No property ranks them. | Still deferred: config cannot choose the forward gait. |

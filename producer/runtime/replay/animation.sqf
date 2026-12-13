@@ -106,35 +106,6 @@ BRP_fnc_posePhase={
 };
 // Gesture weights are separate from body phase. Preserve the recorded envelope,
 // and bridge sparse boundaries without delaying shots, reload events or throws.
-// Seat clips the pose pack ships, in the order its DR364Pose<slot> classes were baked.
-DR364_seatClips=["passenger_bench_1_aim","passenger_flatground_1_aim","passenger_flatground_2_aim","passenger_flatground_3_aim","passenger_flatground_4_aim","passenger_inside_1_aim","passenger_inside_2_aim","passenger_inside_3_aim","passenger_inside_4_aim","passenger_inside_5_aim","passenger_inside_6_aim","passenger_inside_7_aim","passenger_inside_8_aim"];
-DR364_seats=createHashMap;
-{
-    if (isClass (configFile >> "CfgMovesMaleSdr" >> _x)) then {DR364_seats set [_x,_forEachIndex];};
-} forEach DR364_seatClips;
-
-DR364_hasSeats=isClass (configFile >> "CfgPatches" >> "DR364Seats");
-DR364_fnc_seatedAim={
-    params ["_unit","_a","_b","_fraction","_clip"];
-    if (!DR364_hasSeats || {isNull objectParent _unit}) exitWith {false};
-    private _slot=DR364_seats getOrDefault [_clip,-1];
-    if (_slot<0) exitWith {false};
-    private _l=_a param [9,[]]; private _r=_b param [9,[]];
-    if (count _l!=3 || {vectorMagnitude _l<0.5}) exitWith {false};
-    if (count _r!=3 || {vectorMagnitude _r<0.5}) then {_r=_l};
-    private _world=_l vectorAdd ((_r vectorDiff _l) vectorMultiply _fraction);
-    if (vectorMagnitude _world<0.05) exitWith {false};
-    private _dir=vectorNormalized (_unit vectorWorldToModelVisual _world);
-    private _yaw=(_dir select 0) atan2 (_dir select 1);
-    private _pitch=asin ((_dir select 2) max -1 min 1);
-    private _row=round (((_pitch max -70 min 70)+70)/2);
-    private _column=((_yaw max -120 min 120)+120)/8;
-    private _phase=_column/30;
-    _unit switchGesture [format ["DR364Pose%1P%2",_slot,_row],_phase,1,false];
-    true
-};
-
-
 BRP_fnc_gesturePose={
     params ["_o","_a","_b","_f","_moves","_driver","_lower","_speed"];
     private _gesture=_o getVariable ["BRP_gesture",""];
@@ -145,7 +116,6 @@ BRP_fnc_gesturePose={
         _o setVariable ["BRP_gesturePose",[]];
     };
     private _empty=_gesture in ["","<none>"] || {toLower _gesture find "_player">=0};
-    if (_empty && {[_o,_a,_b,_f,_lower] call DR364_fnc_seatedAim}) exitWith {};
     if (_empty) exitWith {
         // Tail only gestures whose recorded removal can cut off masked hand/torso
         // motion. Replay time makes pausing and speed changes deterministic.

@@ -343,7 +343,8 @@ BRP_fnc_createActor = {
     if (count _c != 6 || {count (_c select 1) == 0}) exitWith {};
     // Never fabricate a position at BRP_origin for an entity whose samples were lost.
     if (isNil "BRP_actorIssues") then {BRP_actorIssues=createHashMap;};
-    private _issue=BRP_actorIssues getOrDefault [_id,[false,0]];
+    // waitLogged, nextAttempt, attempts, dropLogged
+    private _issue=BRP_actorIssues getOrDefault [_id,[false,0,0,false]];
     if (count (_c select 2)==0) exitWith {
         if !(_issue select 0) then {diag_log format ["Drewski Replay Mod waiting for recorded position: id=%1 class=%2",_id,(_c select 1) select 3]; _issue set [0,true]; BRP_actorIssues set [_id,_issue];};
     };
@@ -390,6 +391,10 @@ BRP_fnc_createActor = {
         // The config walk is inside the guard, so it costs one pass per class.
         if (_model != "") then {_o = createSimpleObject [_model,_pos,true];};
         if (isNull _o) then {_o = createVehicleLocal ["Land_VR_Block_01_F",ASLToAGL _pos,[],0,"CAN_COLLIDE"];};
+        if !(_issue select 3) then {
+            diag_log format ["DREWSKI_ACTORDROP|actor=%1|class=%2|point=%3",_id,_class,["block","model"] select (_model!="")];
+            _issue set [3,true]; BRP_actorIssues set [_id,_issue];
+        };
         if !(_class in BRP_missing) then {
             BRP_missing pushBack _class;
             private _mod = if (isClass (configFile >> "CfgVehicles" >> _class)) then {configSourceMod (configFile >> "CfgVehicles" >> _class)} else {""};
@@ -397,8 +402,19 @@ BRP_fnc_createActor = {
         };
     };
     if (isNull _o) exitWith {
-        if ((_issue select 1)==0) then {diag_log format ["Drewski Replay Mod actor creation failed id=%1 class=%2",_id,_class];};
-        _issue set [1,diag_tickTime+5]; BRP_actorIssues set [_id,_issue];
+        // A substitute that cannot be created is retried a fixed number of times
+        // and then abandoned. Only a bounded number of attempts reach this point.
+        private _attempts=(_issue select 2)+1;
+        _issue set [2,_attempts];
+        if (_attempts>=5) then {
+            if ((_issue select 1)<1e9) then {
+                diag_log format ["DREWSKI_ACTORDROP|actor=%1|class=%2|point=giveup|attempts=%3",_id,_class,_attempts];
+                _issue set [1,1e9];
+            };
+        } else {
+            _issue set [1,diag_tickTime+5];
+        };
+        BRP_actorIssues set [_id,_issue];
     };
     _o allowDamage false; _o hideObject true;
     if (!isSimpleObject _o) then {_o setPosASL _pos;};
