@@ -387,11 +387,13 @@ BRP_fnc_createActor = {
     if (isNull _o) then {
         // A wrong soldier shows the wrong equipment and faction. Draw the recorded
         // model, then the neutral block, and log the substitution once per class.
+        // The config walk is inside the guard, so it costs one pass per class.
         if (_model != "") then {_o = createSimpleObject [_model,_pos,true];};
         if (isNull _o) then {_o = createVehicleLocal ["Land_VR_Block_01_F",ASLToAGL _pos,[],0,"CAN_COLLIDE"];};
         if !(_class in BRP_missing) then {
             BRP_missing pushBack _class;
-            diag_log format ["DREWSKI_FALLBACK|class=%1|model=%2",_class,[_model, "none"] select (_model=="")];
+            private _mod = if (isClass (configFile >> "CfgVehicles" >> _class)) then {configSourceMod (configFile >> "CfgVehicles" >> _class)} else {""};
+            diag_log format ["DREWSKI_FALLBACK|class=%1|mod=%2|model=%3",_class,_mod,[_model, "none"] select (_model=="")];
         };
     };
     if (isNull _o) exitWith {
