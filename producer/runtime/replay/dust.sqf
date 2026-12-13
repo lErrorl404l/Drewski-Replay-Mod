@@ -192,11 +192,11 @@ BRP_fnc_dustFrame={
                     // class with no array at all takes the table for both sides.
                     if ((_pair param [0,""])=="" || {(_pair param [1,""])==""}) then {
                         private _report=[(typeOf _vehicle),"table"] call BRP_fnc_dustLogOpen;
+                        // Counted before the fill below, and read only by the log
+                        // line it feeds, so no branch guards the count itself.
                         private _filled=0;
-                        if (_report) then {
-                            if ((_pair param [0,""])=="") then {_filled=_filled+1;};
-                            if ((_pair param [1,""])=="") then {_filled=_filled+1;};
-                        };
+                        if ((_pair param [0,""])=="") then {_filled=_filled+1;};
+                        if ((_pair param [1,""])=="") then {_filled=_filled+1;};
                         private _tablePair=[_table,_surface] call BRP_fnc_dustPair;
                         if (_pair isEqualTo []) then {_pair=["",""];};
                         if ((_pair select 0)=="") then {_pair set [0,_tablePair param [0,""]];};

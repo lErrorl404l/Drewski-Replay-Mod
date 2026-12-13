@@ -6,7 +6,7 @@ const {loadBanks,discover,replaceOnce,rewriteAddons,page,text,digest,legacyAddon
 const {limits,mounts,xml,key,storage,className,keyName,fileName}=require('./registry.cjs');
 const {compactEntries}=require('./compact-entries.cjs');
 const {verify}=require('./verify-output.cjs');
-const {decodeMoves}=require('./move-pages.cjs');
+const {MOVE_TABLE_MARKER,decodeMoves}=require('./move-pages.cjs');
 const {decodeNativePage}=require('./native-carrier.cjs');
 const cap=300*1024*1024;
 const nativeNames=new Map(names.map((name,i)=>[name.toLowerCase(),i]));
@@ -53,7 +53,7 @@ function rewrite(source,banks,id,world) {
   const required=new Set(['mission.sqm','init.sqf','replay\\pitch.sqf','replay\\actors.sqf','replay\\layer116.sqf']);
   function transform(name,rows){
     // An M367 page leads with the recorded move-state table. The schedule follows it.
-    const schedule=Array.isArray(rows[0])&&rows[0][0]==='MT1'?rows.slice(1):rows;
+    const schedule=Array.isArray(rows[0])&&rows[0][0]===MOVE_TABLE_MARKER?rows.slice(1):rows;
     for(const [, [moves,gestures]] of schedule){
       for(const move of moves){
         const native=nativeNames.get(move[6].toLowerCase());
@@ -117,7 +117,7 @@ function verifyNative(file,world,model){
     const raw=compiled?decodeNativePage(unpack(compiled)):expandPage(unpack(entries.get(name)));
     let rows=JSON.parse(raw);
     if(rows[0]==='M366'||rows[0]==='M367')rows=decodeMoves(rows);
-    else if(Array.isArray(rows[0])&&rows[0][0]==='MT1')rows=rows.slice(1);
+    else if(Array.isArray(rows[0])&&rows[0][0]===MOVE_TABLE_MARKER)rows=rows.slice(1);
     assert.equal(sha(JSON.stringify(rows)),hash,'Changed timing or schedule '+name);
   }
   const sqm=text(entries.get('mission.sqm'));

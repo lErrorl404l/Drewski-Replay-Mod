@@ -6,7 +6,7 @@ const {readTracks}=require('./lib/read-tracks.cjs');
 const upper=['spine','spine1','neck','neck1','head'];
 const stance=[...upper,'pelvis','leftupleg','leftleg','leftfoot','lefttoebase','rightupleg','rightleg','rightfoot','righttoebase','spine2','spine3','leftshoulder','rightshoulder','leftarm','rightarm','leftforearm','rightforearm','lefthand','righthand','weapon'];
 const ids=stance.map(n=>C.names.indexOf(n)), fitted=stance.map(n=>pivots[n].p95<.01 && Math.hypot(...pivots[n].centre)>.02);
-const compress=require('../portable/lib/native-pack.cjs');
+const compress=require('../portable/lib/native-pack.cjs'),{MOVE_TABLE_MARKER}=require('../portable/lib/move-pages.cjs');
 function half(x){const sign=x<0?32768:0;x=Math.abs(x);if(x<2**-14)return sign+Math.round(x*2**24);const e=Math.floor(Math.log2(x));return sign+((e+15)<<10)+Math.round((x/2**e-1)*1024);}
 // The accepted five-frame filter operates independently on each joint.
 // Computing only the output mask avoids filtering fingers and face vertices.
@@ -102,12 +102,12 @@ function bake(root,work,g){
    }
    if(gest.length)pages.push([id,[moves,gest]]);if(adjust.length)laws.push([id,adjust]);
  }
- // A leading MT1 element carries the engine move-state table this group recorded,
- // filtered to the states this group played. An older export has no table and its
- // page keeps the previous shape exactly.
+ // A leading element marked MOVE_TABLE_MARKER carries the engine move-state table
+ // this group recorded, filtered to the states this group played. An older export
+ // has no table and its page keeps the previous shape exactly.
  const played=new Set([...recorded].map(s=>s.toLowerCase()));
  const tables=moveStates(root).map(([name,count,rows])=>[name,count,rows.filter(r=>played.has(String(r[0]).toLowerCase()))]);
- fs.writeFileSync(path.join(out,'page.sqf'),JSON.stringify(tables.length?[['MT1',tables]].concat(pages):pages));
+ fs.writeFileSync(path.join(out,'page.sqf'),JSON.stringify(tables.length?[[MOVE_TABLE_MARKER,tables]].concat(pages):pages));
  fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({defs,laws,used:[...used],recorded:[...recorded],gestures:[...gestures],poses}));return poses;
 }
 module.exports={bake};

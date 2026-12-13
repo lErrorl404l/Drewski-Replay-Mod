@@ -11,8 +11,9 @@ const {main, pack} = require('../mission-files.cjs');
 const {openPbo} = require('../../producer/portable/lib/pbo-runtime.cjs');
 
 // Golden values re-recorded when the recorder payload or the writer changes.
-// This revision records the move-state table, so the packed PBO moves.
-const GOLDEN_SHA256 = '77f5c27ac93e5b1fa12b8b2cbd1e44de6771eaacec285523d9e2fb29400cfb9d';
+// This revision states the speed unit in the payload comment, so the packed PBO
+// moves.
+const GOLDEN_SHA256 = 'bd44d89cf6c10cbec11b1b3c44701f543d2e18822fa225975cdb0503aeade53b';
 const GOLDEN_MEMBERS = [
     'bellum\\audit-grenades.sqf',
     'bellum\\config.sqf',

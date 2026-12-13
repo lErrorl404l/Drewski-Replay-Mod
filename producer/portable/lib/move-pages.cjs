@@ -6,9 +6,12 @@ function diff(t,previous){
   if(!Number.isSafeInteger(t)||!Number.isSafeInteger(previous)||Math.abs(t)>16777215||Math.abs(previous)>16777215||Math.abs(d)>16777215||Math.fround(Math.fround(previous)+Math.fround(d))!==t)throw new RangeError('inexact SQF time');
   return d;
 }
-// The bake writes the engine move-state table as a leading MT1 element. A page
-// without one keeps the older M366 shape, so old archives still decode.
-const tableOf=rows=>Array.isArray(rows)&&Array.isArray(rows[0])&&rows[0][0]==='MT1'?rows[0][1]:null;
+// The bake writes the engine move-state table as a leading element marked by this
+// tag. A page without one keeps the older M366 shape, so old archives still
+// decode. The reader in move-reader.sqf carries the same literal as
+// DRM_MOVE_TABLE_TAG, and producer/tests/move-pages.cjs fails if the two differ.
+const MOVE_TABLE_MARKER='MT1';
+const tableOf=rows=>Array.isArray(rows)&&Array.isArray(rows[0])&&rows[0][0]===MOVE_TABLE_MARKER?rows[0][1]:null;
 function encodeMoves(raw){
   const page=JSON.parse(raw),tables=tableOf(page),data=tables?page.slice(1):page;
   const defs=[],defIds=new Map(),keys=[],keyIds=new Map(),actors=[];
@@ -43,4 +46,4 @@ function decodeMoves(page){
  });
 }
 function moveTableOf(page){return page[0]==='M367'?page[1]:[];}
-module.exports={encodeMoves,decodeMoves,moveTableOf};
+module.exports={MOVE_TABLE_MARKER,encodeMoves,decodeMoves,moveTableOf};

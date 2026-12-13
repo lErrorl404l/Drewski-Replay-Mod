@@ -342,7 +342,7 @@ BRP_fnc_createActor = {
     private _c = BRP_context getOrDefault [_id,[]];
     if (count _c != 6 || {count (_c select 1) == 0}) exitWith {};
     // Never fabricate a position at BRP_origin for an entity whose samples were lost.
-    if (isNil "BRP_actorIssues") then {BRP_actorIssues=createHashMap;};
+    // The issue map is created by bootstrap.sqf and headless.sqf before this runs.
     // waitLogged, nextAttempt, attempts, dropLogged, bornAt
     private _issue=BRP_actorIssues getOrDefault [_id,[false,0,0,false,0]];
     // A creation that survived six times the creation spacing clears the attempt
@@ -364,10 +364,14 @@ BRP_fnc_createActor = {
     // failures alone left that loop unbounded. Five attempts are allowed; the
     // sixth states the give-up once and ends it for this playback.
     private _cap=5;
+    // A tombstone far beyond any replay time ends creation for this playback. It
+    // shares the number 1e9 with animation.sqf's static speed mark and means
+    // something else, so each site names its own value.
+    private _tombstone=1e9;
     if ((_issue select 2)>=_cap) exitWith {
-        if ((_issue select 1)<1e9) then {
+        if ((_issue select 1)<_tombstone) then {
             diag_log format ["DREWSKI_ACTORDROP|actor=%1|class=%2|point=giveup|attempts=%3",_id,_class,(_issue select 2)];
-            _issue set [1,1e9]; BRP_actorIssues set [_id,_issue];
+            _issue set [1,_tombstone]; BRP_actorIssues set [_id,_issue];
         };
     };
     _issue set [2,(_issue select 2)+1]; BRP_actorIssues set [_id,_issue];
@@ -407,12 +411,24 @@ BRP_fnc_createActor = {
     };
     if (isNull _o) then {
         // A wrong soldier shows the wrong equipment and faction. Draw the recorded
-        // model, then the neutral block, and log the substitution once per class.
-        // The config walk is inside the guard, so it costs one pass per class.
-        if (_model != "") then {_o = createSimpleObject [_model,_pos,true];};
-        if (isNull _o) then {_o = createVehicleLocal ["Land_VR_Block_01_F",ASLToAGL _pos,[],0,"CAN_COLLIDE"];};
+        // model, then the neutral block. `point` names the branch that produced an
+        // object, so the line cannot report a model the viewer did not draw, and
+        // `reason` names why the recorded class was not created. The config walk
+        // is inside the guard, so it costs one pass per class.
+        private _reason=if (_known) then {"creation-failed"} else {"class-absent"};
+        private _point="none";
+        if (_model != "") then {
+            _o = createSimpleObject [_model,_pos,true];
+            if (!isNull _o) then {_point="model";};
+        };
+        if (isNull _o) then {
+            _o = createVehicleLocal ["Land_VR_Block_01_F",ASLToAGL _pos,[],0,"CAN_COLLIDE"];
+            if (!isNull _o) then {_point="block";};
+        };
+        // The null path retries until the cap, so the drop is stated once and the
+        // give-up line above is the last word on this actor.
         if !(_issue select 3) then {
-            diag_log format ["DREWSKI_ACTORDROP|actor=%1|class=%2|point=%3",_id,_class,["block","model"] select (_model!="")];
+            diag_log format ["DREWSKI_ACTORDROP|actor=%1|class=%2|point=%3|reason=%4",_id,_class,_point,_reason];
             _issue set [3,true]; BRP_actorIssues set [_id,_issue];
         };
         if !(_class in BRP_missing) then {

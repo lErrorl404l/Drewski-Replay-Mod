@@ -157,8 +157,10 @@ BAR_fnc_walkMoveTable = {
     ["moveTable", _index, toArray _name, count _classes] call BAR_fnc_emit;
     {
         private _file = getText (_x >> "file");
-        // Speed is a duration in seconds, not a rate. Some states declare an
-        // implausible value, so keep the engine's own number and do not scale it.
+        // The state's speed is a playback rate in cycles per second, so the phase
+        // duration is 1/speed. A negative speed is seconds per cycle, so its
+        // magnitude is the duration. Some states declare an implausible value, so
+        // keep the engine's own number and do not scale it.
         ["moveState", _index, toArray (configName _x), toArray _file,
             getNumber (_x >> "speed"), (getNumber (_x >> "looped")) != 0] call BAR_fnc_emit;
         _count = _count + 1;

@@ -49,6 +49,10 @@ BRP_fnc_launcherSmoke={
     // declares the rocket muzzle function.
     private _sim=toLower getText (_cfg >> "simulation");
     if (!(_sim in ["shotmissile","shotrocket","shotshell"]) && {getText (_cfg >> "muzzleEffect")!="BIS_fnc_effectFiredRocket"}) exitWith {};
+    // The cap is 32 live emitters and 32 named classes: one second of back-blast
+    // puffs and one line per weapon class. A replay of a single firefight names
+    // fewer launcher classes than that, so the cap bounds the particle load and
+    // the log without dropping a class the round actually used.
     if (count BRP_lsActive>=32) exitWith {};
     private _weapon=_r param [7,""];
     private _picked=[_weapon,_ammo] call BRP_fnc_launcherBackblast;
