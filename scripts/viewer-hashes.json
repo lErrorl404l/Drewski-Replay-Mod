@@ -1,11 +1,11 @@
 [
   {
     "path": "addons/dr_br103_goggles.pbo",
-    "sha256": "3403fa4b08e785bfbb6693f88018bc76f2b47f853490899c758a2ab630b08917"
+    "sha256": "6dfc5d3211489101ac494d8ab09c3a7293a06553f0fa386ead084c2decf177e9"
   },
   {
     "path": "addons/dr_dr_portable.pbo",
-    "sha256": "0814f78a9dfc5ca477b2a1264f26f9f4513a55043b00e56bb97f161720588ad9"
+    "sha256": "848f05baf6312867eee30cb6a2aeddbbae91fe609f6a4339be771c547e9d1a22"
   },
   {
     "path": "mod.cpp",
