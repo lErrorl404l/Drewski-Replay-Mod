@@ -125,19 +125,13 @@ addMissionEventHandler ["HandleDisconnect",{
         // Date and weather are restated by every viewing and by the replay's
         // own environment.
         BR102_serverRequest=[];
-        // The mission ends only when no viewer is left, and it states why. A
-        // mission that states an END1 ending acts on the call. A mission that
-        // states none ignores it, so the log names the route and a delayed
-        // forceEnd ends the mission anyway; that line appears only when the
-        // mission was still running five seconds after the call.
+        // The mission ends only when no viewer is left, and it states why.
+        // endMission "END1" is the route this build honours: a probe showed it
+        // finishing the mission in the same second as the call, and showed
+        // forceEnd finishing nothing.
         if (allPlayers isEqualTo []) then {
             diag_log format ["Drewski Replay Mod dedicated replay: client %1 (%2) left, no viewers remain, ending via endMission END1",_name,_uid];
             endMission "END1";
-            [] spawn {
-                sleep 5;
-                diag_log "Drewski Replay Mod dedicated replay: endMission did not end the mission, forceEnd";
-                forceEnd;
-            };
         } else {
             diag_log format ["Drewski Replay Mod dedicated replay: client %1 (%2) left, %3 viewer(s) remain",_name,_uid,count allPlayers];
         };
