@@ -54,6 +54,7 @@ Run `drewski-replay --help` to print the verbs and their options. Run `drewski-r
 
 - The input is one log, one prepared `.pbo`, or one folder. An accepted name ends in `.rpt`, `.rpt.gz`, `.aar.gz`, `.brl`, `.log` or `.pbo`. A folder scan reads `.rpt`, `.log` and `.txt` files.
 - A folder input takes the newest log that holds two rows: the end row `BAR1|[n,["end"` and the closing health row `BELLUM_RECORDER_HEALTH|END`.
+- The log must carry the move-state table the recorder writes at start. A log from an older recorder has none, so the conversion stops with exit code `4` and this replay is not written; record the round again with the current recorder.
 - When no log finished a round, the tool takes the newest log that a server stop cut off. Such a log holds a heartbeat row, and recorded data within the fifteen seconds before that row.
 - A `.pbo` input is a prepared single round, so convert it without `--session`.
 - The tool prints `Output folder:` before it starts, then one `Exporting round <n>` line for each round.

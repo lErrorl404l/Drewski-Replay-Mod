@@ -17,7 +17,11 @@ function clip(table,name){
 // the table's first state when this capture does not name it.
 function axisOf(table){
  const idle=clip(table,'amovpercmstpsraswrfldnon')||clip(table,String(table.keys().next().value||''));
- return idle?C.rot(C.inv(C.absolutePose(idle.frames[0])(C.gun)[0]),[0,-1,0]):null;
+ if(!idle){
+  if(!warnedAxis){warnedAxis=true;console.warn('Aim correction skipped: the recorded move table names no decodable idle state (amovpercmstpsraswrfldnon or the first recorded state).');}
+  return null;
+ }
+ return C.rot(C.inv(C.absolutePose(idle.frames[0])(C.gun)[0]),[0,-1,0]);
 }
 function lower(rows,t,read){let a=0,b=rows.length;while(a<b){const m=(a+b)>>1;if(read(rows[m])<=t)a=m+1;else b=m;}return a-1;}
 const sat=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=sat(x);return x*x*(3-2*x);};
