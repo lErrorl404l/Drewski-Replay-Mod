@@ -186,7 +186,7 @@ BRP_fnc_effectEvent={
     if (_blast) exitWith {[_r param [6,""],_pos,_actor] call BRP_fnc_nativeExplosion;};
     if (!_blast && {_tryNative} && {[_r] call BRP_fnc_nativeShot}) exitWith {};
     private _cfg=configNull;
-    if (!_blast && {count _r<12} && {!isNull _actor} && {toLower (gestureState _actor) find "throw">=0}) exitWith {};
+    if (!_blast && {count _r<12} && {!isNull _actor} && {[gestureState _actor] call BRP_fnc_gestureIsThrow}) exitWith {};
     if (_blast) then {_cfg=configFile >> "CfgAmmo" >> (_r param [6,"GrenadeHand"]);} else {
         private _o=BRP_actors getOrDefault [_r select 2,objNull];
         if (!isNull _o) then {
