@@ -282,6 +282,9 @@ work and the effect cost.
 | `DREWSKI_MISSILES\|paths=<n>\|segments=<n>` | The viewer built its missile path table. It names the path count and the segment count. |
 | `DREWSKI_LAUNCHER_SMOKE\|missing=<class>` | The back-blast cloud class is absent, so the replay draws no launcher smoke. |
 | `DREWSKI_DUST\|no CfgDustEffectsCar or CfgDustEffectsTank` | The mod set has no dust configuration, so the replay draws no vehicle dust. |
+| `DREWSKI_DUST\|declared=<name>,<name>\|class=<class>` | The dust set the vehicle class declares, read once per class from `leftDustEffect` and `rightDustEffect`, with `-` for a side that declares nothing and `arrays` for a class that declares neither scalar. It names the declared set, not the effective one. |
+| `DREWSKI_DUST\|table=<table>\|surface=<surface>\|filled=one\|both\|class=<class>` | A side of the pair resolved to no particle class, so the engine table supplied it. It names the table, the surface and whether it filled one side or both. |
+| `DREWSKI_DUST` emitter limit | This build emits no vehicle dust even when a set is declared and a table fills it. `LDustEffects` and the other names the dust configuration gives are not `CfgCloudlets` classes on a dedicated server (0 of 1,232 classes resolve), and the 300 ms puff throttle needs a frame gap of 300 ms or more. Both are recorded in `docs/engine-first-audit.md`. |
 | `DREWSKI_WHIZZ\|sample=<sample>` | The viewer uses `<sample>` for the supersonic crack of a passing round. |
 | `DREWSKI_WHIZZ\|no sample in CfgAmmo BulletBase` | `CfgAmmo BulletBase` has no crack sample, so the replay plays none. |
 | `DREWSKI_POSEPACK\|probe-miss=<name>` | An animation that the pose pack expects is absent, so that pose falls back. |

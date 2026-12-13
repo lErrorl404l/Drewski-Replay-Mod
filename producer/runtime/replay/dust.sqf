@@ -70,8 +70,10 @@ BRP_fnc_dustArrays={
             if (isArray (_classCfg >> _key)) then {
                 {
                     // The engine takes the first entry for a surface.
-                    private _entryKey=toLower (_x select 0);
-                    if (count _x>=2 && {!(_entryKey in _map)}) then {_map set [_entryKey,_x select 1];};
+                    if ((count _x)>=2 && {(_x select 0) isEqualType ""} && {(_x select 1) isEqualType ""}) then {
+                        private _entryKey=toLower (_x select 0);
+                        if (!(_entryKey in _map)) then {_map set [_entryKey,_x select 1];};
+                    };
                 } forEach getArray (_classCfg >> _key);
             };
             _map
@@ -105,30 +107,35 @@ BRP_fnc_dustVehiclePair={
         };
         private _leftName=[_cfg,"leftDustEffect"] call _scalar;
         private _rightName=[_cfg,"rightDustEffect"] call _scalar;
-        if (_leftName!="" && {_rightName!=""}) then {
-            _cached=[true,[_leftName] call BRP_fnc_dustType,[_rightName] call BRP_fnc_dustType];
-            [_class,format ["%1,%2",_leftName,_rightName]] call BRP_fnc_dustLog;
-        } else {
-            private _maps=[_cfg,_class] call BRP_fnc_dustArrays;
-            _cached=[false,_maps select 0,_maps select 1];
-            if (count (_maps select 0)>0 || {count (_maps select 1)>0}) then {[_class,"arrays"] call BRP_fnc_dustLog;};
+        // The names are cached, not their types: each side is resolved when it
+        // is used, so one declared side never suppresses the other.
+        _cached=[_leftName,_rightName];
+        private _declared=if (_leftName=="" && {_rightName==""}) then {"arrays"} else {
+            format ["%1,%2",[_leftName,"-"] select (_leftName==""),[_rightName,"-"] select (_rightName=="")]
         };
+        [_class,_declared,"declared"] call BRP_fnc_dustLog;
         BRP_dustVehicle set [_class,_cached];
     };
-    // The scalars keep first refusal, and a side that resolved to nothing takes
-    // its own array for the surface. The caller fills a side still empty from
-    // the engine table, and takes that table alone when no array is declared.
+    // The scalars keep first refusal per side, and a side that is absent or
+    // resolved to nothing takes its own array for the surface. The caller fills
+    // a side still empty from the engine table, and takes that table alone when
+    // no array is declared.
+    private _leftName=_cached select 0;
+    private _rightName=_cached select 1;
     private _types=[];
-    if (_cached select 0) then {
-        _types=[_cached select 1,_cached select 2];
-        if ((_types select 0)=="" || {(_types select 1)==""}) then {
+    if (_leftName!="" || {_rightName!=""}) then {
+        private _left=if (_leftName!="") then {[_leftName] call BRP_fnc_dustType} else {""};
+        private _right=if (_rightName!="") then {[_rightName] call BRP_fnc_dustType} else {""};
+        if (_left=="" || {_right==""}) then {
             private _maps=[configOf _vehicle,_class] call BRP_fnc_dustArrays;
-            if ((_types select 0)=="") then {_types set [0,[_maps select 0,_surface] call BRP_fnc_dustMapType];};
-            if ((_types select 1)=="") then {_types set [1,[_maps select 1,_surface] call BRP_fnc_dustMapType];};
+            if (_left=="") then {_left=[_maps select 0,_surface] call BRP_fnc_dustMapType;};
+            if (_right=="") then {_right=[_maps select 1,_surface] call BRP_fnc_dustMapType;};
         };
+        _types=[_left,_right];
     } else {
-        if (count (_cached select 1)>0 || {count (_cached select 2)>0}) then {
-            _types=[[_cached select 1,_surface] call BRP_fnc_dustMapType,[_cached select 2,_surface] call BRP_fnc_dustMapType];
+        private _maps=[configOf _vehicle,_class] call BRP_fnc_dustArrays;
+        if (count (_maps select 0)>0 || {count (_maps select 1)>0}) then {
+            _types=[[_maps select 0,_surface] call BRP_fnc_dustMapType,[_maps select 1,_surface] call BRP_fnc_dustMapType];
         };
     };
     _types
@@ -177,10 +184,14 @@ BRP_fnc_dustFrame={
                     // class with no array at all takes the table for both sides.
                     if ((_pair param [0,""])=="" || {(_pair param [1,""])==""}) then {
                         private _tablePair=[_table,_surface] call BRP_fnc_dustPair;
+                        private _before=+_pair;
                         if (_pair isEqualTo []) then {_pair=["",""];};
                         if ((_pair select 0)=="") then {_pair set [0,_tablePair param [0,""]];};
                         if ((_pair select 1)=="") then {_pair set [1,_tablePair param [1,""]];};
-                        [(typeOf _vehicle),_table,"table"] call BRP_fnc_dustLog;
+                        private _filled=0;
+                        if ((_before param [0,""])=="") then {_filled=_filled+1;};
+                        if ((_before param [1,""])=="") then {_filled=_filled+1;};
+                        [(typeOf _vehicle),format ["%1|surface=%2|filled=%3",_table,_surface,["one","both"] select (_filled==2)],"table"] call BRP_fnc_dustLog;
                     };
                     for "_side" from 0 to 1 do {
                         private _type=_pair select _side;
