@@ -144,8 +144,9 @@ BRP_fnc_cameraFrame = {
     // the probe gate refuses to state its own name.
     private _probe=call DRC_fnc_probePace;
     if (_probe>0) exitWith {
+        if (!(BRP_camPos isEqualType [])) then {BRP_camPos=BRP_origin vectorAdd [0,0,DRC_height];};
         if (DRC_mode!="walk") then {["walk"] call DRC_fnc_mode;};
-        [_dt] call DRC_fnc_walkFrame;
+        if (DRC_mode=="walk") then {[_dt] call DRC_fnc_walkFrame;};
     };
     if (DRC_mode=="walk") exitWith {[_dt] call DRC_fnc_walkFrame};
     if (DRC_mode=="helmet") exitWith {[_dt] call DRC_fnc_helmetFrame};
