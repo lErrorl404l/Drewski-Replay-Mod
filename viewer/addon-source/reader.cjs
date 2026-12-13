@@ -1,11 +1,9 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
 const {member, savePbo, names} = require('../../producer/portable/lib/pbo-runtime.cjs');
-const masks = {
-  Upper:['spine','spine1','neck','neck1','head'],
-  Stance:['spine','spine1','neck','neck1','head','pelvis','leftupleg','leftleg','leftfoot','lefttoebase','rightupleg','rightleg','rightfoot','righttoebase','spine2','spine3','leftshoulder','rightshoulder','leftarm','rightarm','leftforearm','rightforearm','lefthand','righthand','weapon']
-};
-masks.Full='pelvis spine spine1 spine2 spine3 camera weapon launcher neck neck1 head face_hub leftshoulder leftarm leftarmroll leftforearm leftforearmroll lefthand lefthandring lefthandring1 lefthandring2 lefthandring3 lefthandpinky1 lefthandpinky2 lefthandpinky3 lefthandmiddle1 lefthandmiddle2 lefthandmiddle3 lefthandindex1 lefthandindex2 lefthandindex3 lefthandthumb1 lefthandthumb2 lefthandthumb3 rightshoulder rightarm rightarmroll rightforearm rightforearmroll righthand righthandring righthandring1 righthandring2 righthandring3 righthandpinky1 righthandpinky2 righthandpinky3 righthandmiddle1 righthandmiddle2 righthandmiddle3 righthandindex1 righthandindex2 righthandindex3 righthandthumb1 righthandthumb2 righthandthumb3 leftupleg leftuplegroll leftleg leftlegroll leftfoot lefttoebase rightupleg rightuplegroll rightleg rightlegroll rightfoot righttoebase'.split(' ');
+// The masks are derived from the skeleton the engine reports, so a mod soldier
+// gets the bones it actually has. See masks.cjs for the three rules.
+const {masks} = require('./masks.cjs');
 
 const {limits,mounts,xml,key,storage,className,keyName} = require('../../producer/portable/lib/registry.cjs');
 // The recorded page drives the bake, not this default. The standing rifle idle
