@@ -29,6 +29,7 @@
     <Compile Include="..\..\rpt\MissionCombat.cs" Link="MissionCombat.cs" />
     <Compile Include="..\..\rpt\MissionTracks.cs" Link="MissionTracks.cs" />
     <Compile Include="..\..\rpt\MissionStateBlocks.cs" Link="MissionStateBlocks.cs" />
+    <Compile Include="..\..\rpt\GaitBands.cs" Link="GaitBands.cs" />
     <Compile Include="*.cs" />
   </ItemGroup>
 

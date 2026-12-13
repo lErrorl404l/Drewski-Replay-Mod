@@ -56,6 +56,12 @@ namespace Bellum.Cli.Tests {
                 Case("a matching runtime revision prints no warning",delegate { RevisionMatch(area); });
                 Case("a different runtime revision names both values",delegate { RevisionDiffers(area); });
                 Case("an absent runtime revision names the toolkit",delegate { RevisionAbsent(area); });
+                Case("gait bands follow a walking recording",delegate { GaitWalking(); });
+                Case("gait bands stack on a sprinting recording",delegate { GaitMixed(); });
+                Case("gait bands follow a sprinting recording",delegate { GaitSprinting(); });
+                Case("gait bands fall back on too few moving samples",delegate { GaitFallbackFew(); });
+                Case("gait bands ignore a standing recording",delegate { GaitFallbackStill(); });
+                Case("gait bands keep a ladder on one flat speed",delegate { GaitFlatKeepsLadder(); });
             } finally {
                 string full=Path.GetFullPath(area);
                 string parent=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
@@ -67,6 +73,65 @@ namespace Bellum.Cli.Tests {
             if (failures>0) { Console.WriteLine("FAILED: "+failures.ToString()+" of "+cases.ToString()+" cases"); return 1; }
             Console.WriteLine("PASS: "+cases.ToString()+" locator cases.");
             return 0;
+        }
+
+        // Gait bands: each boundary is a recorded gait's median speed or the
+        // midpoint between two, and a recording that names no gait keeps the old
+        // constants with a stated reason.
+        static List<double> GaitSamples(double from,double to,int count) {
+            var list=new List<double>(count);
+            for (int i=0;i<count;i++) list.Add(from+(to-from)*i/(count-1));
+            return list;
+        }
+
+        static void GaitWalking() {
+            var none=new List<double>();
+            object[] bands=GaitBands.Derive(GaitSamples(0.9,1.8,400),none,none);
+            Check((bool)bands[0],"a walking recording was refused");
+            Check((double)bands[2]<1.8,"the run pace did not follow the walk recording");
+            for (int i=2;i<=5;i++) Check((double)bands[i]>(double)bands[i-1],"the walking ladder is not ordered");
+        }
+
+        static void GaitSprinting() {
+            var none=new List<double>();
+            object[] bands=GaitBands.Derive(none,none,GaitSamples(4.5,8.0,400));
+            Check((bool)bands[0],"a sprinting recording was refused");
+            Check((double)bands[5]>4.0,"the sprint pace did not follow the recording");
+            Check((double)bands[1]>4.0,"the lower boundaries did not stack above the sprint");
+        }
+
+        static void GaitMixed() {
+            object[] bands=GaitBands.Derive(GaitSamples(1.3,1.5,400),GaitSamples(3.9,4.1,400),GaitSamples(5.9,6.1,400));
+            Check((bool)bands[0],"a mixed recording was refused");
+            Check(Math.Abs((double)bands[1]-1.4)<0.02,"the walk pace is not the recorded median");
+            Check(Math.Abs((double)bands[2]-2.7)<0.05,"the walk/run boundary is not the midpoint");
+            Check(Math.Abs((double)bands[3]-4.0)<0.02,"the run pace is not the recorded median");
+            Check(Math.Abs((double)bands[4]-5.0)<0.05,"the run/sprint boundary is not the midpoint");
+            Check(Math.Abs((double)bands[5]-6.0)<0.02,"the sprint pace is not the recorded median");
+        }
+
+        static void GaitFallbackFew() {
+            object[] bands=GaitBands.Derive(GaitSamples(1.0,4.0,40),new List<double>(),new List<double>());
+            Check(!(bool)bands[0],"40 samples were accepted as a distribution");
+            for (int i=0;i<5;i++) Check((double)bands[i+1]==GaitBands.Fallback[i],"a fallback band changed");
+            Check((int)bands[6]==40,"the sample count was not reported");
+        }
+
+        static void GaitFallbackStill() {
+            var speeds=GaitSamples(0.0,0.11,800);
+            speeds.AddRange(GaitSamples(1.0,4.0,20));
+            object[] bands=GaitBands.Derive(speeds,new List<double>(),new List<double>());
+            Check(!(bool)bands[0],"idle samples counted toward the distribution");
+            Check((int)bands[6]==20,"the moving count is not the 20 above the threshold");
+        }
+
+        static void GaitFlatKeepsLadder() {
+            var speeds=new List<double>();
+            for (int i=0;i<400;i++) speeds.Add(3.0);
+            object[] bands=GaitBands.Derive(speeds,new List<double>(),new List<double>());
+            Check((bool)bands[0],"one flat speed was refused");
+            for (int i=2;i<=5;i++) Check((double)bands[i]>(double)bands[i-1],"the flat ladder is not ordered");
+            Check((int)bands[6]==400,"the flat recording's count was not reported");
         }
 
         static void Case(string name,Action body) {

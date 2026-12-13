@@ -11,7 +11,7 @@ if (!isDedicated) exitWith {};
 call compile preprocessFileLineNumbers "replay\read117.sqf";
 call compile preprocessFileLineNumbers "replay\cue-tracks.sqf";
 BRP_manifest = parseSimpleArray loadFile "replay\manifest.sqf";
-if (!(count BRP_manifest in [10,11,12]) || {(BRP_manifest select 0) != 1} || {toLower (BRP_manifest select 1) != toLower worldName}) exitWith {
+if (!(count BRP_manifest in [10,11,12,13]) || {(BRP_manifest select 0) != 1} || {toLower (BRP_manifest select 1) != toLower worldName}) exitWith {
     diag_log "DRHEADLESS|abort|missing or unsupported replay data";
 };
 
@@ -52,6 +52,17 @@ if (fileExists "replay\mission-objects.sqf") then {
 BRP_positionReference=BRP_manifest param [10,"ASL"];
 if (!(BRP_positionReference in ["ASL","ATL"])) exitWith {diag_log "DRHEADLESS|abort|position reference";};
 BRP_fnc_worldPosition={params ["_p"]; if (BRP_positionReference=="ATL") then {ATLToASL _p} else {+_p}};
+// The headless path never walks, but it states the bands the replay carries so a
+// server run reports the same five numbers a client run used.
+BRP_gaitFallback=[1.65,2.15,3.8,4.95,6.3];
+BRP_gaitBands=BRP_gaitFallback; BRP_gaitSource="fallback"; BRP_gaitSamples=0;
+private _gaitField=BRP_manifest param [12,[]];
+if ((_gaitField isEqualType []) && {(count _gaitField)==7} && {(_gaitField select 6) isEqualType true} && {(_gaitField select 6)}) then {
+    private _five=_gaitField select [0,5];
+    if (({(_x isEqualType 0)} count _five)==5) then {BRP_gaitBands=_five; BRP_gaitSource="derived";};
+};
+if ((_gaitField isEqualType []) && {(count _gaitField)==7} && {(_gaitField select 5) isEqualType 0}) then {BRP_gaitSamples=_gaitField select 5;};
+diag_log format ["DREWSKI_GAIT|source=%1|bands=%2|movingSamples=%3",BRP_gaitSource,BRP_gaitBands,BRP_gaitSamples];
 BRP_duration = BRP_manifest select 3;
 BRP_interval = BRP_manifest select 4;
 BRP_origin = [BRP_manifest select 7] call BRP_fnc_worldPosition;

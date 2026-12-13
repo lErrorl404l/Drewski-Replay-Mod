@@ -35,7 +35,7 @@ BRP_fnc_adjustSensitivity = {params ["_step"]; [BRP_mouseSensitivity+_step] call
 BRP_fnc_wheel = {
     params ["_amount"];
     if (DRC_mode=="gun" && {BRP_wheelMode==1}) exitWith {DRC_gunSpeed=(DRC_gunSpeed*exp (_amount*0.12)) max 0.03 min 4};
-    if (DRC_mode=="walk" && {BRP_wheelMode==1}) exitWith {DRC_walkSpeed=(DRC_walkSpeed*exp (_amount*0.12)) max 0.30 min 6.3};
+    if (DRC_mode=="walk" && {BRP_wheelMode==1}) exitWith {DRC_walkSpeed=(DRC_walkSpeed*exp (_amount*0.12)) max 0.30 min (BRP_gaitBands select 4)};
     if (DRC_mode in ["vehicle","helmet"]) exitWith {BRP_fovTarget=(BRP_fovTarget*exp (-_amount*0.08)) max 0.125 min 1.4};
     switch BRP_wheelMode do {
         case 1: {BRP_speed=(BRP_speed*exp (_amount*0.12)) max 0.1 min 500;};
