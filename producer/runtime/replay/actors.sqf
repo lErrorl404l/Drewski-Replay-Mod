@@ -416,7 +416,7 @@ BRP_fnc_createActor = {
         // `reason` names why the recorded class was not created. The fallback
         // line reports `model` from the same branch, so it names what was drawn.
         // The config walk is inside the guard, so it costs one pass per class.
-        private _reason=if (_known) then {"creation-failed"} else {"class-absent"};
+        private _reason=["class-absent","creation-failed"] select _known;
         private _point="none";
         if (_model != "") then {
             _o = createSimpleObject [_model,_pos,true];
