@@ -45,8 +45,10 @@ services:
       - ./logs:/logs:ro
       - ./exports:/exports
       - ./state:/state
-      # A client installation, or just its animation archive. The dedicated
-      # server package file is a different variant and cannot feed the bake.
+      # A client installation, or just its animation archive. The mount needs
+      # an installation that holds Addons/anims_f_data.pbo. On a server package
+      # that folder is named addons in lower case, the lookup matches the case,
+      # so the same archive parses. The container path keeps its capital A.
       - "/path/to/Arma 3/Addons/anims_f_data.pbo:/game/Addons/anims_f_data.pbo:ro"
     command:
       - --log
