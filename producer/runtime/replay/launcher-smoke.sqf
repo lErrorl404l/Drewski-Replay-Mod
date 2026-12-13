@@ -1,5 +1,7 @@
 // Launcher back-blast. The source is CfgWeapons >> <launcher> >> GunParticles
-// >> effectN >> effectName. Measured on Arma 3 2.22 in the engine walk:
+// >> effectN >> effectName, read with inheritance on so a launcher whose
+// effect entry sits on a parent class still resolves. Measured on Arma 3 2.22
+// in the engine walk:
 // launch_RPG32_F declares RocketBackEffectsRPGNT and launch_NLAW_F declares
 // RocketBackEffectsNLAWNT. Those names are effect sets the engine resolves,
 // not CfgCloudlets classes, so the family rule here (a name that contains
@@ -13,23 +15,27 @@
 // that reads the live projectile, which replay deletes. The back-blast itself
 // is a real cloudlet in data_f.pbo ParticleEffects: RocketBacksmokeRPG/NLAW.
 BRP_launcherSmoke=true; BRP_lsActive=[]; BRP_lsWarned=false; BRP_lsNamed=[];
-// Returns [cloudlet class, effect set name] for a shot row. The launcher class
-// comes from the row; its GunParticles sub-classes carry effectName.
+// Returns [cloudlet class, effect set name, source] for a shot row. The launcher
+// class comes from the row; its GunParticles sub-classes carry effectName.
+// configProperties with inherit on, not configClasses: configClasses lists only
+// the sub-classes a class declares itself, so a launcher that inherits its
+// effect1 from a parent would read as no entry and fall through unseen.
 BRP_fnc_launcherBackblast={
     params ["_weapon","_ammo"];
-    private _effect="";
+    private _effect=""; private _source="default";
     if (_weapon!="") then {
         private _holder=configFile >> "CfgWeapons" >> _weapon;
         if (isClass _holder) then {
             {
                 if (_effect=="") then {_effect=getText (_x >> "effectName");};
-            } forEach ("true" configClasses (_holder >> "GunParticles"));
+            } forEach configProperties [_holder >> "GunParticles","true",true];
         };
     };
-    if (_effect=="") then {_effect=_ammo;};
+    if (_effect!="") then {_source="gunparticles"};
+    if (_effect=="" && {_ammo!=""}) then {_effect=_ammo; _source="ammo";};
     private _family=toLower _effect;
     private _class=["RocketBacksmokeRPG","RocketBacksmokeNLAW"] select (_family find "nlaw">=0);
-    [_class,_effect]
+    [_class,_effect,_source]
 };
 BRP_fnc_launcherSmoke={
     params ["_r"];
@@ -47,9 +53,11 @@ BRP_fnc_launcherSmoke={
     private _weapon=_r param [7,""];
     private _picked=[_weapon,_ammo] call BRP_fnc_launcherBackblast;
     private _class=_picked select 0;
+    // One line per weapon class per session, like BRP_lsWarned below:
+    // clearLauncherSmoke resets the emitter budget, not the one-shot logs.
     if (!(_weapon in BRP_lsNamed) && {count BRP_lsNamed<32}) then {
         BRP_lsNamed pushBack _weapon;
-        diag_log format ["DREWSKI_BACKBLAST|weapon=%1|effect=%2|cloudlet=%3",_weapon,_picked select 1,_class];
+        diag_log format ["DREWSKI_BACKBLAST|weapon=%1|effect=%2|cloudlet=%3|source=%4",_weapon,_picked select 1,_class,_picked select 2];
     };
     if (!isClass (configFile >> "CfgCloudlets" >> _class)) exitWith {
         if (!BRP_lsWarned) then {BRP_lsWarned=true; diag_log format ["DREWSKI_LAUNCHER_SMOKE|missing=%1",_class];};
