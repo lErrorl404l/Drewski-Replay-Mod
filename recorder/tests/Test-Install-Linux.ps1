@@ -82,6 +82,16 @@ try {
     }
     if ($missing.Count) { throw ('upgrade-hashes.json is missing the current digest for: ' + ($missing -join ', ')) }
 
+    # One digest over the whole payload, so a partial copy shows in one number.
+    $payloadNames = [string[]]@($known.PSObject.Properties.Name)
+    [Array]::Sort($payloadNames, [StringComparer]::Ordinal)
+    $payloadLines = @($payloadNames | ForEach-Object {
+        $_ + ':' + (Get-FileHash -LiteralPath (Join-Path (Join-Path $payload 'bellum') $_) -Algorithm SHA256).Hash.ToLowerInvariant()
+    })
+    $payloadDigest = -join ([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($payloadLines -join "`n"))) |
+        ForEach-Object { $_.ToString('x2') })
+    Write-Output "Payload digest: $payloadDigest ($($payloadNames.Count) files)."
+
     Write-Output 'PASS: preview list, install, payload bytes, idempotent reinstall, no backslash paths, case-fold refusal, customized file protection, redirected folder refusal, upgrade hashes current.'
 } finally {
     $full = [IO.Path]::GetFullPath($area)

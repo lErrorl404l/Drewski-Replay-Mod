@@ -43,3 +43,21 @@ assert.equal(packed[0], 'M367', 'the packed page lost its M367 tag');
 assert.deepEqual(moveTableOf(packed), TABLE, 'the packed page lost the move-state table');
 assert.deepEqual(decodeMoves(packed), schedule, 'the packed page changed the actors');
 console.log('PASS: the packed page keeps the M367 tag, the table and the actors.');
+
+// Real bytes, not a hand-built array: the page a pre-change converter wrote for
+// the retail fixture capture (converter at f3c1c11, no table in the capture).
+const fs = require('node:fs');
+const path = require('node:path');
+const archived = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/moves-page-m366.json'), 'utf8'));
+assert.equal(archived[0], 'M366', 'the archived fixture is not an M366 page');
+const archivedActors = decodeMoves(archived);
+assert.equal(archivedActors.length, archived[3].length, 'the archived page lost actors');
+assert.deepEqual(moveTableOf(archived), [], 'an archived M366 page must report no table');
+for (const [id, [moves, gestures]] of archivedActors) {
+    assert.equal(typeof id, 'number', 'an archived actor id is not a number');
+    assert.ok(Array.isArray(moves) && Array.isArray(gestures), 'an archived actor lost its schedule');
+}
+// A decoded page holds fractional clip durations, so it is decode-only: the
+// time guard refuses to re-encode it, and the packer keeps such a page unpacked.
+assert.throws(() => encodeMoves(JSON.stringify(archived)), RangeError, 'the time guard must refuse a decoded page');
+console.log('PASS: the archived M366 page from the pre-change converter decodes.');
