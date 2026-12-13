@@ -116,8 +116,10 @@ BRP_fnc_buildTraceIndex={
             private _key=_x select 4;
             private _seq=parseNumber ((_key splitString ":") param [1,"0"]);
             if (_every>0 && {_seq mod _every==0} && {toLower getText (_ammo >> "simulation")=="shotbullet"}) then {
-                private _model=toLower getText (_ammo >> "model");
-                private _color=if (_model find "green">=0) then {[0.45,1,0.24,1]} else {if (_model find "red">=0) then {[1,0.25,0.12,1]} else {[1,0.8,0.36,1]}};
+                // One resolver for both tracer lines, so one model cannot draw
+                // two colours. The flight line keeps the alpha it always had.
+                private _tint=[_x param [12,getText (_mag >> "ammo")]] call BRP_fnc_tracerTint;
+                private _color=[_tint select 0,_tint select 1,_tint select 2,1];
                 _tracers set [_key,[(_x select 1)+1000*(getNumber (_ammo >> "tracerStartTime") max 0),(_x select 1)+1000*(getNumber (_ammo >> "tracerEndTime") max 0.08),_color]];
             };
         };

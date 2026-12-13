@@ -212,27 +212,46 @@ BRP_fnc_effectEvent={
         BRP_fxSounds pushBack [_handle,diag_tickTime+8];
     };
 };
-// The tint comes from the ammo model's basename: CfgAmmo >> B_762x51_Tracer_Red >>
-// model is \A3\Weapons_f\Data\bullettracer\tracer_red, and the green round differs
-// in that property alone. The colour is the basename only, so a class with no
-// model, or a model this file does not name, keeps the amber line the viewer has
-// always drawn. One line per class, so a replay of many frames logs each class once.
+// CfgAmmo declares tracerColor on Default, but every retail class inherits the
+// same [0.7,0.7,0.5,0.04], so that property cannot tell a red round from a
+// green one and reading it would draw every tracer alike. What differs is the
+// model's material: tracer_red.rvmat carries emmisive {1000,100,10}, green
+// {10,100,10}, yellow {100,100,0} and white {100,100,100}, and each value below
+// is one of those normalised to its largest component. A script cannot read the
+// material: loadFile returns nothing for a binarised rvmat and five bytes for a
+// p3d. The model's basename is therefore the only readable handle, and the
+// colour word inside it selects the value. The word, not the class:
+// shell_tracer_red and tracer_red draw the same red, and tracer_white draws
+// white rather than the amber it drew while three names were listed.
+BRP_tracerColours=createHashMapFromArray [
+    ["red",[1,.1,.01,.9]],
+    ["green",[.1,1,.1,.9]],
+    ["yellow",[1,1,0,.9]],
+    ["white",[1,1,1,.9]]
+];
+// A model that names no colour word keeps the amber line the viewer has always
+// drawn for an unresolved round, and the log says it took that branch.
+BRP_tracerFallback=[1,.78,.42,.9];
+// One line per class, so a replay of many frames logs each class once.
 BRP_fnc_tracerTint={
     params ["_ammo"];
     private _cached=BRP_tracerTints getOrDefault [_ammo,[]];
     if (_cached isNotEqualTo []) exitWith {_cached};
     private _model=if (_ammo=="") then {""} else {toLower getText (configFile >> "CfgAmmo" >> _ammo >> "model")};
-    private _parts=_model splitString "\/";
     private _base="";
-    {_base=_x} forEach _parts;
-    private _tint=switch (_base) do {
-        case "tracer_red": {[1,.25,.12,.9]};
-        case "tracer_green": {[.45,1,.24,.9]};
-        case "tracer_yellow": {[1,.8,.36,.9]};
-        default {[1,.78,.42,.9]};
-    };
+    {_base=_x} forEach (_model splitString "\/");
+    // Two classes name the same model with its extension, so the stem is read.
+    private _ext=_base find ".p3d";
+    if (_ext>=0) then {_base=_base select [0,_ext];};
+    private _word="";
+    {
+        if (_word=="" && {BRP_tracerColours getOrDefault [_x,[]] isNotEqualTo []}) then {_word=_x;};
+    } forEach (_base splitString "_.");
+    private _tint=BRP_tracerColours getOrDefault [_word,BRP_tracerFallback];
     BRP_tracerTints set [_ammo,_tint];
-    diag_log format ["DREWSKI_TRACER|ammo=%1|model=%2|color=%3",_ammo,[_base,"none"] select (_base==""),_tint];
+    diag_log format ["DREWSKI_TRACER|ammo=%1|model=%2|colour=%3|source=%4|color=%5",_ammo,
+        [_base,"none"] select (_base==""),[_word,"none"] select (_word==""),
+        ["model","default"] select (_word==""),_tint];
     _tint
 };
 BRP_fnc_drawTurretShots={
