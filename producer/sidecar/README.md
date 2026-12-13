@@ -14,9 +14,9 @@ nothing is written into the game installation.
 | `/state` | State file with the log offset and published hashes |
 | `/game` (read-only) | A client installation, or just `Addons/anims_f_data.pbo` |
 
-The animation archive must come from a client installation. The dedicated
-server package ships its own `addons/anims_f_data.pbo`, but it is a different
-BMTR variant and the bake cannot read it. Mount one file:
+The bake needs an installation that holds `Addons/anims_f_data.pbo`. A server
+package names that folder `addons` in lower case. The lookup matches the case,
+so the same archive parses. Mount one file:
 
 ```
 -v "/path/to/Arma 3/Addons/anims_f_data.pbo:/game/Addons/anims_f_data.pbo:ro"
