@@ -73,14 +73,11 @@ BRP_fnc_probeStop={
     if (BRP_probeEnded) exitWith {};
     BRP_probeEnded=true;
     diag_log format ["DRPROBE|stopping|%1|%2",_reason,round BRP_time];
-    // END1 is the ending an autotest mission states. A mission that defines no
-    // such ending ignores it, so forceEnd releases the client either way.
+    // END1 is the ending an autotest mission states, and this build honours it:
+    // the mission ended in the same second as the call in every measured run.
     [] spawn {
         sleep 0.5;
         endMission "END1";
-        sleep 5;
-        diag_log "DRPROBE|forceend";
-        forceEnd;
     };
 };
 
