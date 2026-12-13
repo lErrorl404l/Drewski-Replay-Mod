@@ -2,6 +2,7 @@
   "claim": "todo 13 - bake and read from recorded state metadata, and delete the snapshot",
   "status": "done",
   "branch": "bake/move-table-from-capture",
+  "pr": "https://github.com/lErrorl404l/Drewski-Replay-Mod/pull/116",
   "base": "origin/integration 9e91e49",
   "commit": "bake: take the move table from the capture",
   "evidence": {
