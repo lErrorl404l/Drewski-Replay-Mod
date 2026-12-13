@@ -10,7 +10,10 @@ throw new Error('Choose the Arma 3 installation that contains Heli/Addons/cargop
 }
 // entries is the addon file list, sorted so the legacy PBO and the HEMTT
 // addon folder carry the same order.
-function assets(game) {
+// The PBO prefix HEMTT writes, from generate-hemtt.cjs. The pose links must
+// carry it, or the config points outside its own PBO.
+const hemttPrefix='dr\\addons\\dr364seats';
+function assets(game,posePrefix=hemttPrefix) {
 const {files}=F.pbo(gamePbo(game));
 const parents=require(path.join(lib,'skeleton.json')),fit=require(path.join(lib,'bind-pivots.json'));
 const joints=['spine','spine1'],ids=joints.map(j=>C.names.indexOf(j));
@@ -44,7 +47,7 @@ for(const [name,bytes] of files){
   }
  const n=frames.length;const times=Buffer.alloc(n*4);for(let i=0;i<n;i++)times.writeFloatLE(i/(n-1),i*4);
  const label=ix+'P'+((el+70)/2);const file='p'+label+'.rtm';entries.push([file,F.writeBmtr({flag:0,motion:Buffer.alloc(12),unused:0,bones:joints,props:[],phases:times,frames})]);
- states.push('class DR364Pose'+label+':AmovPknlMstpSrasWrflDnon {file="\\dr364seats\\'+file+'";mask="DR364Spine";speed=-1;looped=0;static=1;aiming="";aimingBody="";head="";weaponIK=0;};');
+ states.push('class DR364Pose'+label+':AmovPknlMstpSrasWrflDnon {file="\\'+posePrefix+'\\'+file+'";mask="DR364Spine";speed=-1;looped=0;static=1;aiming="";aimingBody="";head="";weaponIK=0;};');
 }
 }
 assert(numbers.includes('passenger_flatground_2_aim')&&numbers.includes('passenger_inside_2_aim'));
@@ -53,5 +56,7 @@ const runtime=fs.readFileSync(path.join(__dirname,'../../producer/runtime/replay
 assert(runtime.includes(JSON.stringify(numbers)),'Seat index and viewer runtime differ');
 return entries.sort(([a],[b])=>a.localeCompare(b,'en'));
 }
-function build(game,destination){savePbo(path.join(destination,'addons','dr364seats.pbo'),assets(game).map(([name,data])=>member(name,data,false)),'dr364seats');}
+// The legacy payload keeps the flat prefix it shipped with, so the comparison
+// still sees the previous artefact. compare-viewer.cjs rewrites that prefix.
+function build(game,destination){savePbo(path.join(destination,'addons','dr364seats.pbo'),assets(game,'dr364seats').map(([name,data])=>member(name,data,false)),'dr364seats');}
 module.exports={build,assets};

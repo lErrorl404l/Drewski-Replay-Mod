@@ -14,15 +14,18 @@ const os = require('node:os');
 const path = require('node:path');
 
 const hemtt = process.env.HEMTT || 'hemtt';
-// Expected PBO prefix per addon. `br103_goggles` moved from the flat legacy
-// prefix to the project path so the addon needs no `ignore_pboprefix` exception;
-// it holds a single config and nothing references its files. The other two keep
-// their flat prefixes, because replays reference \dr364seats\p<n>.rtm.
+// Expected PBO prefix per addon. All three addons sit at the project path, so
+// none needs an `ignore_pboprefix` exception. The legacy PBO keeps the flat
+// prefixes, and the config check rewrites them before it compares.
 const addons = {
     br103_goggles: 'dr\\addons\\br103_goggles',
-    dr_portable: 'dr_portable',
-    dr364seats: 'dr364seats',
+    dr_portable: 'dr\\addons\\dr_portable',
+    dr364seats: 'dr\\addons\\dr364seats',
 };
+// Flat legacy prefix to project path, for the addons that changed.
+const legacyPrefixes = [
+    ['\\dr364seats\\', '\\dr\\addons\\dr364seats\\'],
+];
 const repository = path.resolve(__dirname, '..', '..');
 const metadata = new Set(['$PBOPREFIX$', 'properties.txt']);
 
@@ -69,6 +72,14 @@ function trimFinalNewline(data) {
     return data.length && data[data.length - 1] === 0x0a ? data.subarray(0, data.length - 1) : data;
 }
 
+// The legacy payload points inside its own flat prefix. Rewrite that prefix to
+// the project path so the legacy bytes compare with the generated source.
+function projectPaths(bytes) {
+    let text = bytes.toString('latin1');
+    for (const [flat, project] of legacyPrefixes) text = text.split(flat).join(project);
+    return Buffer.from(text, 'latin1');
+}
+
 function classNames(bytes) {
     return [...new Set([...bytes.toString('utf8').matchAll(/\bclass\s+([A-Za-z_][A-Za-z0-9_]*)/g)].map(match => match[1]))].sort();
 }
@@ -102,7 +113,7 @@ function compare(addon, legacyDirectory, buildDirectory, scratch) {
 
     const source = fs.readFileSync(path.join(repository, 'addons', addon, 'config.cpp'));
     assert.ok(
-        trimFinalNewline(source).equals(trimFinalNewline(legacy.files.get('config.cpp'))),
+        trimFinalNewline(source).equals(trimFinalNewline(projectPaths(legacy.files.get('config.cpp')))),
         addon + ': legacy config.cpp differs from addons/' + addon + '/config.cpp',
     );
 
