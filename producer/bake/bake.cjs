@@ -3,8 +3,7 @@ const C=require('./lib/pose-codec.cjs'),G=require('./lib/gaze.cjs'),F=require('.
 const pivots=require('./lib/bind-pivots.json');
 const names=require('../portable/lib/animation-names.json'),native=new Map(names.map((name,index)=>[name,index])),{windows,mapping,knots}=require('./timing.cjs'),{simplify}=require('./decimate.cjs');
 const {readTracks}=require('./lib/read-tracks.cjs');
-const upper=['spine','spine1','neck','neck1','head'];
-const stance=[...upper,'pelvis','leftupleg','leftleg','leftfoot','lefttoebase','rightupleg','rightleg','rightfoot','righttoebase','spine2','spine3','leftshoulder','rightshoulder','leftarm','rightarm','leftforearm','rightforearm','lefthand','righthand','weapon'];
+const {upper,stance}=require('./lib/pose-bones.cjs');
 const ids=stance.map(n=>C.names.indexOf(n)), fitted=stance.map(n=>pivots[n].p95<.01 && Math.hypot(...pivots[n].centre)>.02);
 const compress=require('../portable/lib/native-pack.cjs'),{MOVE_TABLE_MARKER}=require('../portable/lib/move-pages.cjs');
 function half(x){const sign=x<0?32768:0;x=Math.abs(x);if(x<2**-14)return sign+Math.round(x*2**24);const e=Math.floor(Math.log2(x));return sign+((e+15)<<10)+Math.round((x/2**e-1)*1024);}

@@ -76,12 +76,16 @@ function addressable(selections, bone) {
     return !origin(selections[bone]);
 }
 
-// Upper: the head's ancestry down to and including the spine root, so the
-// spine chain plus the neck and head. Stance: Upper, the pelvis, and every bone
-// below the pelvis that no upper bone is above, except the camera bone, so the
-// upper body plus the pelvis and the legs. Full: every bone the skeleton
-// reports, in the order it reports them. Every mask keeps only the bones the
-// engine addresses.
+// Upper: the head's ancestry down to and including the spine root, plus every
+// bone that hangs below that chain outside the head's own subtree. The chain
+// alone leaves the shoulders, the arms, the hands and the weapon and launcher
+// attachments on the native move, so a spine correction moves the torso and the
+// hands and weapon stay where the base move put them. A bone below the head is
+// a face bone, which the head layer drives, so it stays out. Stance: Upper, the
+// pelvis, and every bone below the pelvis that no upper bone is above, except
+// the camera bone, so the upper body plus the pelvis and the legs. Full: every
+// bone the skeleton reports, in the order it reports them. Every mask keeps
+// only the bones the engine addresses.
 function derive(parents, selections) {
     const order = Object.keys(parents);
     for (const name of [HEAD, SPINE, PELVIS]) {
@@ -91,7 +95,11 @@ function derive(parents, selections) {
     }
     const chain = ancestry(parents, HEAD, SPINE);
     const upper = new Set(chain);
-    const stance = new Set([...chain, PELVIS]);
+    for (const bone of order) {
+        if (upper.has(bone)) continue;
+        if (chain.some(name => below(parents, bone, name)) && !below(parents, bone, HEAD)) upper.add(bone);
+    }
+    const stance = new Set([...upper, PELVIS]);
     for (const bone of order) {
         if (!upper.has(bone) && below(parents, bone, PELVIS) && !chain.some(name => below(parents, bone, name))) {
             stance.add(bone);
