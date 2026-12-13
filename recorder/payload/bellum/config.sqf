@@ -17,9 +17,11 @@ BAR_queueLimit = missionNamespace getVariable ["BAR_queueLimit", 16000];
 // Longest packet the RPT path accepts, counted on the unescaped packet text. The engine
 // truncates the escaped line, so this stays below that limit with the quote allowance spare.
 BAR_lineCap = (missionNamespace getVariable ["BAR_lineCap", 900]) max 200 min 100000;
-// Longest a row waits in the queue for a dense line, in milliseconds. This is
-// transport latency, not a recovery window: the round's first row always bounds it.
-BAR_batchAge = (missionNamespace getVariable ["BAR_batchAge", 200]) max 0 min 2000;
+// Longest a row waits in the queue for a dense line, in milliseconds. The writer fills
+// a line to the cap and writes it, so this is a ceiling, not the usual wait: transport
+// latency, not a recovery window. The queue is bounded at BAR_queueLimit rows and the
+// session flush writes whatever is still held, so a held row is never lost.
+BAR_batchAge = (missionNamespace getVariable ["BAR_batchAge", 1500]) max 0 min 2000;
 BAR_terrainRes = missionNamespace getVariable ["BAR_terrainRes", 513];
 BAR_recordTerrain = BAR_browserExport && {missionNamespace getVariable ["BAR_recordTerrain",true]};
 // Optional full SHA-256 map id from the viewer export. Keep empty for normal surveys.
