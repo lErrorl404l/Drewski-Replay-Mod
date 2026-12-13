@@ -66,7 +66,7 @@ $serverBinary = Join-Path $ServerDirectory 'arma3server_x64'
 if (!(Test-Path -LiteralPath $serverBinary -PathType Leaf)) { Fail 3 "No arma3server_x64 in $ServerDirectory" }
 $animations = Join-Path (Find-Addons $GameDirectory) 'anims_f_data.pbo'
 if (!(Test-Path -LiteralPath $animations -PathType Leaf)) {
-    Fail 3 "No Addons/anims_f_data.pbo in $GameDirectory. A client installation is required for the bake; a dedicated-server package holds a different animation archive."
+    Fail 3 "No Addons/anims_f_data.pbo in $GameDirectory. Point -GameDirectory at an installation that holds Addons/anims_f_data.pbo. The Linux server package names that folder addons in lower case. The Windows client and server use Addons, and the case-tolerant lookup accepts both."
 }
 if (!(Test-Path -LiteralPath (Join-Path $Mission 'mission.sqm') -PathType Leaf)) { Fail 3 "No mission.sqm in $Mission" }
 if (!(Get-Command node -ErrorAction SilentlyContinue)) { Fail 3 'Node.js 22 or later is required for the conversion step.' }
