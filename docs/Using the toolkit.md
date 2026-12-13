@@ -65,7 +65,7 @@ Run `drewski-replay --help` to print the verbs and their options. Run `drewski-r
 - `--session <n>` converts one round. Without it, the tool converts every round in the log.
 - `--recover` keeps damaged rows.
 - A `.brl` input needs `BellumArchive.exe` in `producer\rpt`. That reader runs on Windows only. On Linux, convert the server log instead.
-- `--game <path>` selects the Arma 3 installation for the animation files. `ARMA3_PATH` sets the same path once. Point it at a client installation. A dedicated-server package holds a different animation archive, and the converter cannot read it.
+- `--game <path>` selects the Arma 3 installation for the animation files. `ARMA3_PATH` sets the same path once. Point it at an installation that holds `Addons/anims_f_data.pbo`. On a server package that folder is named `addons` in lower case. The lookup matches the folder name without regard to case, so both installations parse.
 - `--node <path>` selects the Node.js runtime. `convert`, `record`, `prepare` and `replay` need Node.js 22 or later.
 - Exit codes: `0` success, `2` usage, `3` a missing input, game or Node.js, `4` a failed conversion.
 

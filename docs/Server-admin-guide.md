@@ -37,7 +37,7 @@ files.
 | .NET SDK 10 | Publishes the converter once. |
 | PowerShell 7 | Runs the round-trip test script. |
 | Node.js 22 or later | `convert`, `record`, `prepare` and `replay` call it for the packer. |
-| Arma 3 client installation | The converter reads `Addons/anims_f_data.pbo`. A dedicated-server installation holds a different variant that it cannot read. |
+| Arma 3 client installation | The converter reads `Addons/anims_f_data.pbo`. A server package names that folder `addons` in lower case. The lookup matches the folder name without regard to case, so both installations parse. |
 
 Check each one:
 
@@ -366,9 +366,10 @@ finished replay PBOs to an `exports` folder that SFTP can reach.
    relative to the server directory, so copy the mission beside the server
    binary first.
 2. **Run the sidecar.** It needs four mounts: the log read-only, an `exports`
-   folder, a `state` folder, and a client installation or just its
-   `Addons/anims_f_data.pbo` read-only. The dedicated server package animation
-   file is a different variant and cannot feed the bake.
+   folder, a `state` folder, and just `Addons/anims_f_data.pbo` read-only. On a
+   server package that folder is named `addons` in lower case. The lookup
+   matches the folder name without regard to case, so both installations parse
+   and the bake reads either file.
 
    ```
    docker build -f producer/sidecar/Dockerfile -t drewski-replay-sidecar .
