@@ -1,7 +1,7 @@
 # The mod state, from capture to reader
 
 The bake no longer reads a snapshot of one install. Every clip's file, speed
-and loop flag now comes from the move-state table the recorder wrote during the
+and loop flag comes from the move-state table the recorder wrote during the
 capture, through `replay/move-states.sqf` and the M367 page.
 
 ## The capture
@@ -24,62 +24,69 @@ node recorder/tests/check-capture.cjs <RPT> <aar.gz> <exported PBO>
 ## The state in the baked output
 
 The exported replay's move page (`replay\moves\0.sqfc`, decoded through the
-native carrier) is stored here as `rhs-page.json`. The bake kept the states this
-capture played and one of them is an RHS state:
+native carrier) is committed as `validation/tests/move-reader/modstate.sqf` and
+copied here as `rhs-page.json`. The bake kept the states this capture played and
+one of them is an RHS state:
 
 ```
 ["RHS_HMMWV_Driver","\\rhsusf\\addons\\rhsusf_hmmwv\\anims\\HMWVW_Driver",10000000000,true]
 ```
 
 The page declares 6,023 states and lists 7 rows, which are the states the round
-played. `RHS_HMMWV_Driver` is not in `producer/portable/lib/animation-names.json`,
-so it is not baked as a pose. It keeps the engine's own playback, which is what
-the viewer expects for a state its config does not carry.
+played.
+
+`RHS_HMMWV_Driver` is not in `producer/portable/lib/animation-names.json`, so
+the bake does not emit a pose class for it. The replay plays that state with
+`@rhsusf` loaded and falls back to the engine's own playback without it. That is
+the recorded limit of this change, not a defect of it.
 
 ## The viewer's reader executes on that page
 
-`producer/portable/lib/move-reader.sqf` was run on the dedicated server against
-`rhs-page.json` copied into the mission as `probe\captured.sqf`. The harness is a
-temporary copy of `validation/Test-MoveReader.ps1` that feeds one page and logs
-the table as well as the schedule. Verbatim log lines:
+`validation/Test-MoveReader.ps1` runs `producer/portable/lib/move-reader.sqf` on
+the dedicated server against the committed pages, and the mod-state case logs
+the table it read as well as the decoded schedule. One command reproduces the
+proof:
 
 ```
-"PROBE|tag=M367|tables=1"
-"PROBE_TABLE|CfgMovesMaleSdr|declared=6023|rows=7"
-"PROBE_STATE|AidlPercMstpSrasWrflDnon_AI|a3\\anims_f\\data\\anim\\sdr\\mov\\erc\\stp\\low\\rfl\\amovpercmstpslowwrfldnon.rtm|1e+10|true"
-"PROBE_STATE|AmovPknlMstpSlowWrflDnon|a3\\anims_f\\data\\anim\\sdr\\mov\\knl\\stp\\low\\rfl\\amovpknlmstpslowwrfldnon.rtm|1e+10|true"
-"PROBE_STATE|AidlPknlMstpSlowWrflDnon_AI|a3\\anims_f\\data\\anim\\sdr\\mov\\knl\\stp\\low\\rfl\\amovpknlmstpslowwrfldnon.rtm|1e+10|true"
-"PROBE_STATE|AidlPknlMstpSlowWrflDnon_G01|a3\\anims_f\\data\\anim\\sdr\\idl\\knl\\stp\\low\\rfl\\aidlpknlmstpslowwrfldnon_g01.rtm|-30|false"
-"PROBE_STATE|AmovPknlMrunSlowWrflDf|a3\\anims_f\\data\\anim\\sdr\\mov\\knl\\run\\low\\rfl\\amovpknlmrunslowwrfldf.rtm|0.7|true"
-"PROBE_STATE|AmovPknlMtacSlowWrflDf|a3\\anims_f\\data\\anim\\sdr\\mov\\knl\\tac\\low\\rfl\\amovpknlmtacslowwrfldf.rtm|1.45|true"
-"PROBE_STATE|RHS_HMMWV_Driver|\\rhsusf\\addons\\rhsusf_hmmwv\\anims\\HMWVW_Driver|1e+10|true"
-"PROBE|reader|rows=2|moves=1"
-"PROBE_DONE"
+pwsh -File validation/Test-MoveReader.ps1
+```
+
+The full output is committed as `reader-probe.log`. The lines that matter:
+
+```
+"PROBE|modstate|rows=2|id=0|moves=1"
+"MODSTATE|table=CfgMovesMaleSdr|declared=6023|rows=7"
+"MODSTATE|state=AidlPercMstpSrasWrflDnon_AI|...|looped=true"
+"MODSTATE|state=AmovPknlMstpSlowWrflDnon|...|looped=true"
+"MODSTATE|state=AidlPknlMstpSlowWrflDnon_AI|...|looped=true"
+"MODSTATE|state=AidlPknlMstpSlowWrflDnon_G01|...|looped=false"
+"MODSTATE|state=AmovPknlMrunSlowWrflDf|...|looped=true"
+"MODSTATE|state=AmovPknlMtacSlowWrflDf|...|looped=true"
+"MODSTATE|state=RHS_HMMWV_Driver|\\rhsusf\\addons\\rhsusf_hmmwv\\anims\\HMWVW_Driver|looped=true"
+PASS: M367, M366, the unpacked MT1 page, an unknown tag and a page naming a mod state all execute in the engine.
 ```
 
 The reader returns two actors from the page that carries the RHS row, so the
 table travels past the tag branch and the schedule still decodes.
 
-## What changed for a vanilla capture
+## A capture without a move table
 
-The retail fixture pair (`server-m367.rpt`, `smoke-m367.aar.gz`) was converted
-twice: once at `9e91e49` with the snapshot, once on this branch.
-
-| | snapshot | recorded table |
-| --- | --- | --- |
-| replay bytes | 228,534 | 228,330 |
-| definitions | 7 | 7 |
-| correction states | 7 | 7 |
-| actors and schedules | identical | identical |
-| move-state table page | 9 rows | 9 rows |
-
-The only difference is the loop flag on four definitions that the snapshot left
-unset, for example:
+`producer/rpt/MissionExporter.cs:399` always writes `replay/move-states.sqf`,
+and it is empty when the recording holds no table rows. The bake now refuses
+that input instead of writing a replay with no animation:
 
 ```
-["DRNative1144",3631.61,false,"amovpercmwlkslowwrfldf_ver2"]   snapshot
-["DRNative1144",3631.61,true,"amovpercmwlkslowwrfldf_ver2"]    recorded table
+Error: This capture carries no move table, so its replay would have no animation. Record the round with the current recorder and convert that log.
+Round 1 failed the check or the pack. Read the message above and correct the cause.
+exit 4
 ```
 
-The game reports `looped true` for those walk states, so the recorded answer
-replaces the missing default.
+Reproduced with the pre-table fixture pair:
+
+```
+producer/cli/bin/linux-x64/drewski-replay convert \
+  --input /home/matt/.omo/evidence/task-fixture-engine-walk/server-fresh.rpt \
+  --out <folder> --game "/ext/SteamLibrary/steamapps/common/Arma 3"
+```
+
+Exit 4 is the converter's failure code (`CliException.Failure`).
