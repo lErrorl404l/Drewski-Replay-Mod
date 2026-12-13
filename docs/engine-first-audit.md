@@ -278,9 +278,9 @@ implemented where the property or command is documented there.
 | `animation.sqf:110-113` seat clips | `configProperties` can list the passenger clips. The pose slot is the array index, so any reordering or addition moves every pose to the wrong seat. | Removed: the table, the pose pack and the caller are gone. The clips are not read and no pose is chosen. |
 | `animation.sqf:142` downed clip words | No `CfgMoves` property in the index classifies a clip as downed. `lifeState` describes a live unit, not a recorded clip name. | Still deferred: no source. |
 | `animation.sqf:158` reload and throw words | The `CfgMoves` reference documents no action-class property, and no `CfgGesturesMale` topic exists in the index. | Still deferred: no source. |
-| `manual-camera.sqf:7` gait clip list | The clips are enumerable, but the table also declares walk, run, turn and strafe variants of each name. No property ranks them. | Still deferred: config cannot choose the forward gait. |
-| `manual-camera.sqf:43-46` gait speeds | `speed` is documented, but as "the animation playback speed", and the page says it "seems more akin to duration". It is not metres per second. | Still deferred: the documented property is the wrong quantity. |
-| `manual-camera.sqf:62, 195` eye heights | `eyePos` exists, but the default is needed before the walking camera has a body, and the 0.85 to 1.80 band is a user control limit, not a model fact. | Still deferred: no body to measure at the point of use. |
+| `manual-camera.sqf:7` gait clip list | The clips are enumerable, but the table also declares walk, run, turn and strafe variants of each name. No property ranks them. | Still deferred: config cannot choose the forward gait. A proxy measurement could not rank them either, because the engine changes the state mix between runs. See "Measurement attempt on rows 5, 6 and 7". |
+| `manual-camera.sqf:43-46` gait speeds | `speed` is documented, but as "the animation playback speed", and the page says it "seems more akin to duration". It is not metres per second. | Still deferred: the documented property is the wrong quantity. Two runs on the same build differ by 16.42 % on `combat_normal` and 2.06 % on `sprint`, above the 2 % gate, so a measured gait rate does not hold. See below. |
+| `manual-camera.sqf:62, 195` eye heights | `eyePos` exists, but the default is needed before the walking camera has a body, and the 0.85 to 1.80 band is a user control limit, not a model fact. | Still deferred: no body to measure at the point of use. A proxy eye height reproduces to 0.000 m across both run pairs, but the camera that needs the value walks without a body, so the proxy does not settle the row. See below. |
 | `vehicle.sqf:56` door leaves | `animateDoor` documents `CfgVehicles >> AnimationSources` with the `door` controller, and the file already walks it at line 51. | No change: the fixed four names run only when the vehicle declares no door source. Row corrected. |
 | `effects.sqf:220` tracer colour | The tint comes from the ammo `model` basename, reproduced at `weapons_f` line 4106: `B_762x51_Tracer_Red >> model` is `\A3\Weapons_f\Data\bullettracer\tracer_red`, and the green round differs in that property alone. | Still deferred, adopted by todo 8: the draw colour and the tint are two separate reads, and the tint needs a per-round `model` walk. |
 | `dust.sqf:116, 128-149, 189` dust table selection | Five tables exist, `CfgDustEffectsCar` among them, and each holds `Both`, `Left` and `Right`. `leftDustEffects` and `DustEffects` are declared on `CfgVehicles >> Car`. `rightDustEffects` is the sibling array, seen only as an inherited value on a vehicle, and its declaring class was not queried. `CfgDustEffectsCar >> Left` carries the surface keys, `Default` among them. | Implemented, with two recorded limits. The runtime reads `leftDustEffect` and `rightDustEffect` first, sends each side that resolves to no particle class to the `leftDustEffects` or `rightDustEffects` array for its surface, then to the table, and logs the chosen set once per class plus the table once when the table supplies a side. Limit one: the effect does not emit on this build, because the names the dust configuration gives are wrappers at config root and the resolver looks for them in `CfgCloudlets`. All six are `isClass` at root and not in `CfgCloudlets`, and their children name the particle classes (`DUSTPROBE|wrapper=LDustEffects|rootClass=true|cloudletClass=false|rootChildren=14|rootType=LeftDust1|resolverType=`), so a lookup on `configFile >> <name>` would resolve: the mapping step is wrong in namespace, not missing. `CfgCloudlets` holds 1,232 classes, 15 of them with child classes, and none of the 15 resolves through `BRP_fnc_dustType` (`DUSTPROBE|cloudletScan|classes=1232|withChildren=15|resolvable=|count=0`), so no emitter is created for a retail class. The emitters a run does show are not attributable to a class: two were nearest the probe class at 54 m and 55 m (`DUSTPROBE|emit|total=2|nearest=BRP_dustOneSided_F#9000@54,BRP_dustOneSided_F#9000@55`), so no emission claim rests on them. Limit two: 0 of 583 land-vehicle classes in `CfgVehicles` omit either scalar (`DUSTPROBE|predicate|classes=8486|landClasses=583|withoutBothScalars=0`), so the array branch cannot be reached by a land vehicle; the table branch is reached and is logged. Limit three: the 300 ms puff throttle compares against the previous frame's state, so a puff needs a frame gap of 300 ms or more, which a 20 Hz run does not have. The per-side rule is proved with an injected class that declares one scalar and both arrays: its pair is `["CircleDustBig","CraterDustSmall"]`, the declared side from the scalar and the other side from its array, and on `#GdtBeach` the array side resolves to the surface key rather than `Default` (`DUSTPROBE|map|surface=gdtbeach|keyType=CraterDustSmall|defaultType=DustMan`). |
@@ -298,6 +298,83 @@ wrongly recorded as deferred, seven have no verified source, one is removed
 with the seat pack, and one has a verified source that a later todo adopts.
 A guess in any of those seven would change what the viewer shows with nothing
 to confirm the property name.
+
+Todo 19 measured rows 5, 6 and 7 with a proxy body. The gait rows do
+not reproduce to 2 % between runs, so the seven with no verified source
+stand.
+
+## Measurement attempt on rows 5, 6 and 7
+
+A prototype rig measured the three rows. It places one `B_Soldier_F` on a
+flat dry line and samples the engine at run time. It reads `eyePos`,
+`getPosASL`, `getTerrainHeightASL` and `getUnitMovesInfo` for each stance,
+and the position for each gait state. Every number below comes from a
+logged sample. No config value is read.
+
+Setup. Arma 3 build `222.154089` (`productVersion`
+`["Arma 3","Arma3",222,154089,...]`, Linux x64), Stratis, mission `DRRig`,
+one dedicated server per run. Four runs in two pairs, all on 2026-12-13:
+pair 1 at 02:18 and 02:21, pair 2 at 09:11 and 09:15. Every run reached the
+measurement stage, logged 204 RIG lines and ended with `RIG|DONE`. The scan
+chose the same site in all four runs and measured a flat, dry, clear line:
+
+```
+"RIG|scan|flatCandidates=445|clean=116|site=[1600,5100]|dev=0|clutter15=0"
+"RIG|scan|siteHeights=[5.5,5.5,5.5,5.5,5.5,5.5,5.5,5.5,5.5,5.5,5.5]"
+```
+
+The run recorded before the scan change aborted with
+`RIG|abort|reason=no flat dry line` after 58 RIG lines. The current scan
+keeps the flattest dry line as a fallback when no clear line exists, so it
+aborts only when the whole grid is wet. No run since the change has aborted.
+
+Reproducibility, run 3 against run 4, the same build and the same mission:
+
+| measurement | run 3 | run 4 | absolute difference | difference % |
+| --- | --- | --- | --- | --- |
+| eye height above ground, UP, m | 1.682 | 1.682 | 0.000 | 0.00 |
+| eye height above ground, MIDDLE, m | 1.058 | 1.058 | 0.000 | 0.00 |
+| eye height above ground, DOWN, m | 0.381 | 0.381 | 0.000 | 0.00 |
+| measured sea level, m ASL | 0.294 | 0.294 | 0.000 | 0.00 |
+| gait speed, walk, m/s | 1.656 | 1.671 | 0.015 | 0.92 |
+| gait speed, run, m/s | 4.014 | 4.019 | 0.005 | 0.12 |
+| gait speed, sprint, m/s | 4.347 | 4.258 | 0.090 | **2.06** |
+| gait speed, combat_normal, m/s | 3.322 | 2.777 | 0.546 | **16.42** |
+| gait speed, combat_limited, m/s | 2.881 | 2.891 | 0.010 | 0.35 |
+| gait speed, aware_limited, m/s | 1.229 | 1.229 | 0.000 | 0.01 |
+| gait speed, crouchwalk, m/s | 0.990 | 0.997 | 0.007 | 0.72 |
+| gait speed, prone, m/s | 1.251 | 1.253 | 0.002 | 0.16 |
+
+Every move duration reproduced exactly in both runs: `walk` 1.3969 s,
+`run` 0.6212 s, `sprint` 0.6212 s, `combat_normal` 0.6212 s,
+`combat_limited` 0.6212 s, `aware_limited` 1.1765 s, `crouchwalk`
+2.8571 s, `prone` 1.5372 s.
+
+The gate names an eye height within 2 cm and a gait rate within 2 %. The
+three eye heights hold with 0.000 m of difference. The gait gate fails:
+`combat_normal` differs by 16.42 % and `sprint` by 2.06 %. The first pair
+failed the same gate in four rows: `run` 6.61 %, `sprint` 4.05 %,
+`combat_normal` 9.74 % and `combat_limited` 10.15 %. The rig is not
+adopted, no rig is committed, and rows 5, 6 and 7 stay deferred.
+
+The cause is the engine's own state choice, not the arithmetic. The site,
+the stance, the speed mode and the sampling interval match in both runs.
+Within one pass the engine plays a different mix of stride, evasive and
+static states. For `combat_normal`, run 3 logged 8
+`AmovPercMrunSrasWrflDf_ldst`, 6 `AmovPercMevaSrasWrflDf` and 3
+`AmovPercMstpSrasWrflDnon` samples, and run 4 logged 8, 3 and 6. Six static
+samples drag the mean displacement rate from 3.322 to 2.777 m/s. No
+property fixes the mix, so no config read can replace the measurement.
+
+Limits. Sprint is not measured: `FULL` speed mode plays `run` and `evasive`
+states, so no sprint state appears in either run. The `combat_normal` row
+is a mean over a mixed state sequence, not one clip. Row 7 measures a proxy
+body, and the camera that needs the value walks without a body, so 1.682 m
+standing, 1.058 m crouched and 0.381 m prone are a reference, not a source.
+
+The run logs stay outside git at `/ext/Development/build-out/rig/logs/`:
+`r3.txt` and `r4.txt` with `analysis-r3-r4.txt`, and the earlier pair as
+`r1.txt` and `r2.txt`.
 
 
 ## Verified signatures
