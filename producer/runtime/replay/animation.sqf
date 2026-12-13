@@ -152,13 +152,29 @@ BRP_fnc_posePhase={
     if (_loop) then {_phase=(_phase max 0) mod 1;};
     _phase max 0 min 1
 };
+// A move state is downed when its actions group is the dead family. The four
+// groups are measured (engine-first audit): DeadActions, ToIncapacitatedAction,
+// ToIncapacitatedRifleAction and ReviveWoundedDefaultActions. A state with no
+// actions keeps the word match as the fallback.
+BRP_fnc_stateIsDowned={
+    params ["_name",["_moves","CfgMovesMaleSdr"]];
+    private _actions=toLower getText ((configFile >> _moves >> "States" >> _name) >> "actions");
+    if (_actions=="") exitWith {
+        if (!(missionNamespace getVariable ["BRP_loggedDownedWord",false])) then {
+            BRP_loggedDownedWord=true;
+            diag_log format ["Drewski Replay Mod downed fallback: %1 has no actions, word match used",_name];
+        };
+        (toLower _name find "unconscious">=0) || {toLower _name find "incapacitated">=0}
+    };
+    _actions in ["deadactions","toincapacitatedaction","toincapacitatedrifleaction","revivewoundeddefaultactions"]
+};
 // Gesture weights are separate from body phase. Preserve the recorded envelope,
 // and bridge sparse boundaries without delaying shots, reload events or throws.
 BRP_fnc_gesturePose={
     params ["_o","_a","_b","_f","_moves","_driver","_lower","_speed"];
     private _gesture=_o getVariable ["BRP_gesture",""];
     private _last=_o getVariable ["BRP_gesturePose",[]];
-    private _blocked=_driver || {_o getVariable ["BRP_dead",false]} || {_lower find "unconscious">=0} || {_lower find "incapacitated">=0};
+    private _blocked=_driver || {_o getVariable ["BRP_dead",false]} || {[_lower,_moves] call BRP_fnc_stateIsDowned};
     if (_blocked) exitWith {
         _o switchGesture ["",0,1,_driver];
         _o setVariable ["BRP_gesturePose",[]];
