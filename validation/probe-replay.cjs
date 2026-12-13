@@ -663,14 +663,18 @@ function judge(record, options) {
 
     const allow = options !== undefined && options.fallback === 'allow';
     const missing = fallbackClasses(record);
+    const shaped = record.fallbacks.filter(line => !fallbackShaped(line)).length;
     add('fallback',
-        allow ? 'missing content allowed: reported, not failed' : 'no DREWSKI_FALLBACK line',
+        (allow ? 'missing content allowed: reported, not failed' : 'no DREWSKI_FALLBACK line')
+            + ', each line stating class, mod and model',
         record.fallbacks.length === 0
             ? '0'
-            : record.fallbacks.length + (missing.length === 0
-                ? ''
-                : ' (' + missing.slice(0, 3).join(', ') + (missing.length > 3 ? ', ...' : '') + ')'),
-        allow || record.fallbacks.length === 0);
+            : record.fallbacks.length
+                + (missing.length === 0
+                    ? ''
+                    : ' (' + missing.slice(0, 3).join(', ') + (missing.length > 3 ? ', ...' : '') + ')')
+                + (shaped === 0 ? '' : ', ' + shaped + ' without the three fields'),
+        (allow || record.fallbacks.length === 0) && shaped === 0);
 
     const clock = clockOf(record);
     add('clock',
@@ -753,6 +757,15 @@ function fallbackClasses(record) {
         if (found !== null && !names.includes(found[1])) names.push(found[1]);
     }
     return names;
+}
+
+// A fallback line states the class, the mod that supplies it and the model, in
+// that order, so a line that names two of them is a format fault and not a
+// report of one.
+const FALLBACK_SHAPE = /DREWSKI_FALLBACK\|class=[^|"]*\|mod=[^|"]*\|model=[^|"]*"?$/;
+
+function fallbackShaped(line) {
+    return FALLBACK_SHAPE.test(line);
 }
 
 function table(result) {

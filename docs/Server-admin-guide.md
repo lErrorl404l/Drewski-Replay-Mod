@@ -272,7 +272,7 @@ work and the effect cost.
 
 | Line | Meaning |
 | --- | --- |
-| `DREWSKI_FALLBACK\|class=<class>\|model=<model\|none>` | A class is missing. The viewer drew the recorded model, or a block when the model is also missing. It writes the line once per class. |
+| `DREWSKI_FALLBACK\|class=<class>\|mod=<mod>\|model=<model\|none>` | A class is missing. The viewer drew the recorded model, or a block when the model is also missing. `<mod>` is the modDir that supplies the class, for example `@cba_a3`, and it is empty when the class is absent or when the base game supplies it. It writes the line once per class. |
 | `DREWSKI_MISSION_OBJECTS\|missing=<class>\|<model>` | A static mission object could not be created. |
 | `DREWSKI_MISSION_OBJECTS\|restored=<n>/<n>` | The viewer restored `<n>` of the recorded static mission objects. |
 | `DREWSKI_HIDDEN_TERRAIN\|restored=<n>\|missing=<n>` | The viewer hid `<n>` recorded terrain objects and did not find `<n>`. |
