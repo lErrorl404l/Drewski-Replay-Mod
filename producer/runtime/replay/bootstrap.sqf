@@ -73,7 +73,7 @@ diag_log format ["Drewski Replay Mod coordinate reference: %1; origin ASL: %2; t
 call compile preprocessFileLineNumbers "replay\building-states-runtime.sqf";
 BRP_time = 0; BRP_rates=[0.1,0.25,0.5,1,2,4]; BRP_rate = 1; BRP_timeRemainder=0; BRP_playing = false; BRP_loading = true; BRP_running = true;
 BRP_hud = true; BRP_cursor = false; BRP_selected = -1; BRP_follow = -1;
-BRP_context = createHashMap; BRP_actors = createHashMap; BRP_tracks = createHashMap; BRP_payloads = createHashMap;
+BRP_context = createHashMap; BRP_actors = createHashMap; BRP_tracks = createHashMap; BRP_payloads = createHashMap; BRP_actorIssues = createHashMap;
 BR89_patrol=[]; BR89_helis=[];
 BR89_floods=[]; BR89_startedRigs=createHashMap;
 BR89_fnc_startLampRig={

@@ -81,7 +81,7 @@ BR91_weatherOverride=[];
 // BRP_bakeGroups is not restated: the export writes it into the mission's
 // init.sqf before this file runs, and a guessed count would read the wrong
 // moves page. The static check reads only the runtime, so it does not weigh it.
-BRP_context = createHashMap; BRP_actors = createHashMap; BRP_tracks = createHashMap; BRP_payloads = createHashMap;
+BRP_context = createHashMap; BRP_actors = createHashMap; BRP_tracks = createHashMap; BRP_payloads = createHashMap; BRP_actorIssues = createHashMap;
 BR89_patrol=[]; BR89_helis=[]; BR89_floods=[]; BR89_startedRigs=createHashMap;
 BRP_missing = []; BRP_events = []; BRP_eventIndex = 0; BRP_chunk = -1; BRP_seekRequest = 0;
 BRP_seekAdvance = false; BRP_streaming=false;
