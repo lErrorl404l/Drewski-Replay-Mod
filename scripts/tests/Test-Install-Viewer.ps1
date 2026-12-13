@@ -1,7 +1,8 @@
 #requires -Version 7
 # pwsh 7 leg for the viewer installer's upgrade path. It plants the retired seat
 # pack in an existing install and checks that an upgrade moves it to the backup
-# folder instead of refusing the install or reinstalling it.
+# folder instead of refusing the install or reinstalling it. The test then drops
+# an addon the manifest no longer names and checks the same reconciliation.
 $ErrorActionPreference = 'Stop'
 $scripts = Split-Path $PSScriptRoot
 $install = Join-Path $scripts 'Install-Viewer.ps1'
@@ -36,6 +37,8 @@ function New-Server([string]$Root) {
     Write-Bytes (Join-Path $Root 'server/@DrewskiReplayMod/addons/dr_dr364seats.pbo') 'seat pack bytes'
     Write-Bytes (Join-Path $Root 'server/@DrewskiReplayMod/addons/dr_dr364seats.pbo.DrewskiReplayMod2026.bisign') 'signature'
     Write-Bytes (Join-Path $Root 'server/@DrewskiReplayMod/addons/dr364seats.pbo') 'older seat pack bytes'
+    Write-Bytes (Join-Path $Root 'server/@DrewskiReplayMod/addons/dr_br103_goggles.pbo.DrewskiReplayMod2026.bisign') 'goggles signature'
+    Write-Bytes (Join-Path $Root 'server/keys/SomeOtherMod.bikey') 'another mod key'
 }
 try {
     $root = Join-Path $area 'migration'
@@ -46,6 +49,7 @@ try {
 
     $first = (@(& (Join-Path $root 'scripts/Install-Viewer.ps1') -ServerDirectory $server -SourceDirectory (Join-Path $root 'source') 6>&1) -join "`n")
     Expect ($first -match 'Moved the previous viewer files') 'the upgrade did not move the retired pack'
+    Expect ($first -match 'Moved dr_dr364seats\.pbo to ') 'the upgrade did not name the retired addon it moved'
     $backup = @(Get-ChildItem -LiteralPath (Join-Path $server '@DrewskiReplayMod') -Directory -Force -Filter '.drewski-replay-backup-*')
     Expect ($backup.Count -eq 1) "expected one backup folder, found $($backup.Count)"
     $moved = @(Get-ChildItem -LiteralPath (Join-Path $backup[0].FullName 'addons') -File | ForEach-Object { $_.Name } | Sort-Object)
@@ -53,8 +57,10 @@ try {
     Expect ($moved -contains 'dr_dr364seats.pbo.DrewskiReplayMod2026.bisign') 'the seat signature was not moved'
     Expect ($moved -contains 'dr364seats.pbo') 'the older seat PBO was not moved'
     $kept = @(Get-ChildItem -LiteralPath $addons -File | ForEach-Object { $_.Name } | Sort-Object)
-    Expect ($kept.Count -eq 2) "expected two shipped PBOs, found $($kept -join ',')"
+    Expect ($kept.Count -eq 3) "expected two shipped PBOs and one signature, found $($kept -join ',')"
     Expect ($kept -contains 'dr_br103_goggles.pbo' -and $kept -contains 'dr_dr_portable.pbo') 'a shipped PBO is missing'
+    Expect ($kept -contains 'dr_br103_goggles.pbo.DrewskiReplayMod2026.bisign') 'the signature of a shipped PBO was moved'
+    Expect (Test-Path -LiteralPath (Join-Path $server 'keys/SomeOtherMod.bikey')) 'a key file outside the viewer addons was touched'
 
     $second = (@(& (Join-Path $root 'scripts/Install-Viewer.ps1') -ServerDirectory $server -SourceDirectory (Join-Path $root 'source') 6>&1) -join "`n")
     Expect ($second -match 'Verified viewer files') 'the second upgrade did not verify the install'

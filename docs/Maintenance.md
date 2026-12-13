@@ -51,7 +51,7 @@ The seated pose pack is gone. `dr_dr364seats.pbo` held 923 posed states that the
 
 The legacy writer keeps the flat `dr_portable` prefix, because it builds the previous artefact.
 
-`scripts/viewer-hashes.json` and `scripts/Install-Viewer.ps1` use the HEMTT file names. An upgrade moves the previous `<addon>.pbo` files, the dropped `dr_dr364seats.pbo` and `dr364seats.pbo` with their signatures, and the old key into `@DrewskiReplayMod/.drewski-replay-backup-<timestamp>` before it installs. The game then loads one copy of each class, and the removed pack is not reinstalled.
+`scripts/viewer-hashes.json` and `scripts/Install-Viewer.ps1` use the HEMTT file names. An upgrade reconciles the destination `addons` folder against the manifest. Every `dr_*.pbo` that the manifest does not name moves with its signature into `@DrewskiReplayMod/.drewski-replay-backup-<timestamp>`. The upgrade also moves the earlier `<addon>.pbo` names and the old key there. The installer prints one line for each file it moves. The game then loads one copy of each class, and a deleted addon stops loading.
 
 The release script packs the ZIP itself, because HEMTT stamps `meta.cpp` with the build time and gives every archive entry the build time. `scripts/Release-Archive.ps1` writes one timestamp from the pinned version, or from `SOURCE_DATE_EPOCH` when it is set, and one entry order and entry time. The script then builds the same source twice and fails the release if the PBO hashes or the ZIP hash differ. The PBOs and `mod.cpp` are also pinned in `scripts/viewer-hashes.json`.
 
