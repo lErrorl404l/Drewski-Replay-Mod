@@ -31,20 +31,27 @@ function positions(parents, overrides) {
 
 const origin = { atOrigin: true, at: [0, 0, 0] };
 
-check('vanilla upper mask is the spine chain that the engine addresses plus the head', () => {
+check('vanilla upper mask is the spine chain the engine addresses plus the arms and the attachments', () => {
     const { Upper } = derive(skeleton, selection);
-    assert.deepEqual([...Upper], ['spine', 'spine1', 'spine2', 'spine3', 'neck', 'head']);
+    const set = new Set(Upper);
+    for (const bone of ['spine', 'spine1', 'spine2', 'spine3', 'neck', 'head',
+        'leftshoulder', 'leftarm', 'leftforearm', 'lefthand',
+        'rightshoulder', 'rightarm', 'rightforearm', 'righthand', 'weapon', 'launcher']) {
+        assert.ok(set.has(bone), bone + ' is missing from the upper mask');
+    }
+    assert.equal(Upper.length, 23);
 });
 
 check('vanilla stance mask is the upper mask plus the pelvis and the legs', () => {
-    const { Stance } = derive(skeleton, selection);
-    assert.equal(Stance.length, 19);
+    const { Upper, Stance } = derive(skeleton, selection);
+    assert.equal(Stance.length, 36);
+    for (const bone of Upper) assert.ok(Stance.includes(bone), bone + ' is missing from the stance mask');
     const set = new Set(Stance);
     for (const bone of ['pelvis', 'leftupleg', 'leftleg', 'leftfoot', 'lefttoebase',
         'rightupleg', 'rightleg', 'rightfoot', 'righttoebase']) {
         assert.ok(set.has(bone), bone + ' is missing from the stance mask');
     }
-    for (const bone of ['camera', 'leftarm', 'lefthand', 'face_hub', 'neck1']) {
+    for (const bone of ['camera', 'face_hub', 'neck1']) {
         assert.ok(!set.has(bone), bone + ' must not be in the stance mask');
     }
 });
@@ -70,8 +77,11 @@ check('the engine answered 65 vanilla bones at the model origin', () => {
 check('neck1 is the only bone upper and stance lose among the spine and the legs', () => {
     const unfiltered = derive(skeleton, positions(skeleton));
     const filtered = derive(skeleton, selection);
+    const spineAndLegs = new Set(['spine', 'spine1', 'spine2', 'spine3', 'neck', 'neck1', 'head',
+        'pelvis', 'leftupleg', 'leftleg', 'leftfoot', 'lefttoebase',
+        'rightupleg', 'rightleg', 'rightfoot', 'righttoebase']);
     for (const mask of ['Upper', 'Stance']) {
-        const lost = unfiltered[mask].filter(bone => !filtered[mask].includes(bone));
+        const lost = unfiltered[mask].filter(bone => !filtered[mask].includes(bone) && spineAndLegs.has(bone));
         assert.deepEqual(lost, ['neck1']);
     }
 });
@@ -117,13 +127,13 @@ check('a bone added under the head stays out of upper and stance', () => {
     assert.ok(Full.includes('antenna'));
 });
 
-check('an arm the skeleton changes keeps the arm rule', () => {
+check('an arm the skeleton adds joins the upper and stance masks', () => {
     const modded = Object.assign({}, skeleton);
     modded.leftarm_heavy = 'leftshoulder';
     modded.leftforearm = 'leftarm_heavy';
-    const { Stance, Upper } = derive(modded, positions(modded));
-    assert.ok(!Upper.includes('leftarm_heavy'));
-    assert.ok(!Stance.includes('leftarm_heavy'));
+    const { Upper, Stance } = derive(modded, positions(modded));
+    assert.ok(Upper.includes('leftarm_heavy'));
+    assert.ok(Stance.includes('leftarm_heavy'));
 });
 
 check('a skeleton without the head anchor fails and names it', () => {
@@ -146,6 +156,17 @@ check('a selection record that states no position fails', () => {
 
 check('two derivations are byte-identical', () => {
     assert.equal(JSON.stringify(derive(skeleton, selection)), JSON.stringify(derive(skeleton, selection)));
+});
+
+check('a pose page names only bones its mask declares, inside the pose budget', () => {
+    const { upper, stance, pageBudget } = require(path.join(__dirname, '..', '..', 'producer', 'bake', 'lib', 'pose-bones.cjs'));
+    const { Upper, Stance } = derive(skeleton, selection);
+    for (const bone of upper) assert.ok(Upper.includes(bone), bone + ' is in the upper page but not the upper mask');
+    for (const bone of stance) assert.ok(Stance.includes(bone), bone + ' is in the stance page but not the stance mask');
+    assert.ok(stance.length <= pageBudget, stance.length + ' bones over the ' + pageBudget + '-bone budget');
+    for (const bone of ['neck1', 'face_hub']) {
+        assert.ok(!upper.includes(bone) && !stance.includes(bone), bone + ' must not be in a pose page');
+    }
 });
 
 console.log(cases + ' cases pass');
