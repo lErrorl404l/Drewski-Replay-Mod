@@ -15,10 +15,25 @@ BR89_fnc_standaloneCloudlet={
 };
 BRP_fnc_configExplosion={
     params ["_ammo","_pos",["_surface",""]];
+    // HitEffects is keyed by the surface's impact string (measured on 2.22:
+    // hitGroundSoft, hitGroundHard, hitConcrete, hitWood, hitMetal, hitMan,
+    // hitWater, hitVirtual and the foliage keys). Its value is a top-level
+    // effect class name, not a particle class. The default_Mat token is the
+    // surface's "no specific material" and has no per-ammo entry, so this read
+    // misses for that token; the miss is the surface, not a wrong key.
     private _effect=getText (configFile >> "CfgAmmo" >> _ammo >> "explosionEffects");
     if (_surface!="") then {_effect=getText (configFile >> "CfgAmmo" >> _ammo >> "HitEffects" >> _surface);};
     private _cfg=configFile >> _effect;
-    if (_effect=="" || {!isClass _cfg}) exitWith {false};
+    if (_effect=="" || {!isClass _cfg}) exitWith {
+        if (!(missionNamespace getVariable ["BRP_loggedImpactKey",false])) then {
+            BRP_loggedImpactKey=true;
+            private _reason="no-HitEffects-key";
+            if (_surface=="") then {_reason="no-surface";};
+            if (_surface=="default_Mat") then {_reason="default_Mat-token";};
+            diag_log format ["Drewski Replay Mod impact effect: %1 key=%2 effect=%3 reason=%4 fallback=true",_ammo,_surface,_effect,_reason];
+        };
+        false
+    };
     private _made=0;
     {
         private _type=getText (_x >> "type");
@@ -39,6 +54,10 @@ BRP_fnc_configExplosion={
     if (!(missionNamespace getVariable ["BRP_loggedExplosion",false])) then {
         diag_log format ["Drewski Replay Mod explosion effect: %1 -> %2 (%3 particle layers)",_ammo,_effect,_made];
         BRP_loggedExplosion=true;
+    };
+    if (_made==0 && {_surface!=""} && {!(missionNamespace getVariable ["BRP_loggedImpactLayers",false])}) then {
+        BRP_loggedImpactLayers=true;
+        diag_log format ["Drewski Replay Mod impact effect: %1 key=%2 effect=%3 layers=0 standalone=false fallback=true",_ammo,_surface,_effect];
     };
     _made>0
 };
