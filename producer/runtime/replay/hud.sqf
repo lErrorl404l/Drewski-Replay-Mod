@@ -287,7 +287,13 @@ BRP_fnc_hudFrame = {
     if (DRC_mode=="vehicle") then {_cameraLabel=DRC_label};
     if (DRC_mode in ["walk","gun"]) then {private _value=[([DRC_gunSpeed,DRC_walkSpeed] select (DRC_mode=="walk")),BRP_fovTarget,BRP_acceleration,BRP_smoothing] select (BRP_wheelMode-1);_cameraLabel=format ["%1  |  Wheel %2: %3 %4",DRC_label,BRP_wheelMode,_mode,_value toFixed 2];if (DRC_mode=="walk") then {_cameraLabel=_cameraLabel+format ["  |  %1 m",DRC_height toFixed 2]}};
     if (DRC_mode=="helmet") then {_cameraLabel=format ["%1  |  FOV %2",DRC_label,BRP_fovTarget toFixed 2]};
-    private _state=if (BRP_seekTarget>=0) then {["SEEKING", "PREVIEW"] select (diag_tickTime<BRP_seekDeadline)} else {if (BRP_loading) then {"LOADING"} else {["PAUSED", "PLAY"] select (BRP_playing)}};
+    // A seek started while paused stays pending until playback moves the frame
+    // loop, and the drawn cursor follows the pending target, so the title states
+    // both: a window that moves is named as a seek, not read as playback.
+    private _state=if (BRP_seekTarget>=0) then {
+        private _seek=["SEEKING", "PREVIEW"] select (diag_tickTime<BRP_seekDeadline);
+        if (!BRP_loading && {!BRP_playing}) then {"PAUSED + " + _seek} else {_seek}
+    } else {if (BRP_loading) then {"LOADING"} else {["PAUSED", "PLAY"] select (BRP_playing)}};
     private _text={params ["_id","_value"]; private _c=_d displayCtrl _id; if (!isNull _c) then {_c ctrlSetText _value;};};
     private _rich={params ["_id","_value","_colour"]; private _c=_d displayCtrl _id; if (!isNull _c) then {_c ctrlSetStructuredText parseText format ["<t color='%1'>%2</t>",_colour,_value];};};
     [101,format ["%1 / %2   %3",[_cursor] call BRP_fnc_clock,[BRP_duration] call BRP_fnc_clock,_state]] call _text;
